@@ -4,11 +4,11 @@ Plan for AdvectionModelDEC: a solver for the advection equation
 
     ∂α/∂t + L_X α = 0
 
-for straight and twisted k-forms α (k = 0..n, n = 1, 2, 3, scalar or
-bundle-valued), built on [DecLib++](https://github.com/celdredsandia/DecLib).
+for straight and twisted k-forms α (k = 0..n, n = 1, 2, 3), built on [DecLib++](https://github.com/celdredsandia/DecLib).
 No code exists yet. The solver is a C++ package on DecLib's C++ API; the
 workflow around it (configs, sweeps, batch runs, convergence studies,
-plotting) is Python. Work is grouped into four milestones, in the order they
+plotting) is Python. Scalar forms come first; bundle-valued forms are a later milestone.
+Work is grouped into five milestones, in the order they
 are expected to happen. Each item says how to know it is done. Update this
 file in the same pull request that finishes, starts or discovers an item.
 
@@ -42,15 +42,22 @@ file in the same pull request that finishes, starts or discovers an item.
   run; the C++ side rejects unknown keys so the two cannot drift silently.
 - **Outputs.** One directory per run: the resolved config (YAML), a metrics
   time series (CSV), and solution snapshots with the grid coordinates and
-  cell measures needed to plot them. Proposed field format: HDF5 through
-  PETSc's HDF5 viewer if the PETSc build has it, otherwise PETSc binary
-  files read by `PetscBinaryIO` in Python.
+  cell measures needed to plot them. Fields are written as HDF5 through
+  PETSc's HDF5 viewer (`PetscViewerHDF5`) and read in Python with h5py, so
+  PETSc must be built with HDF5 (`--download-hdf5`).
 
 ## Milestone 1: Core solver
 
 The smallest thing that advects any k-form with any supported velocity and
 reports errors.
 
+- **DecLib packaging** (a pull request in DecLib). Install a
+  `DecLibConfig.cmake` and `DecLibConfigVersion.cmake` that export the
+  `DecLibTargets` set (as `DecLib::declib`) and find PETSc, Kokkos and MPI
+  for the consumer; add `--download-hdf5` to DecLib's `petsc-cache` PETSc
+  build and to the documented configure line. Done when a separate CMake
+  project builds against an installed DecLib with `find_package(DecLib)`,
+  tested in DecLib's CI.
 - **Package skeleton.** CMake project with `include/advectiondec/`,
   `src/`, `apps/advect.cpp`, GoogleTest `tests/`, and `python/` (a
   `pyproject.toml` for the workflow tools, with pytest). README with build
@@ -58,11 +65,12 @@ reports errors.
   `petsc-cache` tarball for CI and cloud sessions).
 - **Problem setup.** Build a `DiscreteManifold` from (dimension, cells,
   lengths, periodicity, grid mapping) and the form space from (degree,
-  orientation, bundle).
+  orientation), scalar-valued.
 - **Velocity fields.** A registry of analytic velocity fields, each able to
-  produce both representations: flux via the de Rham map of i_X vol into a
-  twisted (n−1)-form space, vector 0-form via point values into a tangent
-  bundle 0-form space. Steady and time-dependent fields (time-dependent ones
+  produce both representations with DecLib's `FormSpace::from_vector_field`:
+  the flux (`FieldKind::NMinusOneForm`) in a twisted (n−1)-form space, and
+  the components (`FieldKind::Components`) in a straight tangent-bundle
+  0-form space. Steady and time-dependent fields (time-dependent ones
   are re-evaluated at each stage time). Initial set: constant, solid-body
   rotation (2D, 3D about an axis), divergence-free deformational flow
   (LeVeque-type, reverses at T/2), and a compressible (non-divergence-free)
@@ -116,7 +124,8 @@ energy of the split form to round-off.
 
 - **YAML config schema,** defined in Python (dataclasses or pydantic, with
   clear errors) and mirrored by the C++ reader, covering: mesh (dim, cells, lengths, periodicity, grid
-  mapping), form (degree, orientation, bundle), velocity (field,
+  mapping), form (degree, orientation; bundle once Milestone 5 lands),
+  velocity (field,
   representation, parameters), initial condition and parameters,
   discretization (reconstruction, WENO epsilon, velocity order), time
   integrator (method, CFL or dt, final time, solver options), output
@@ -161,7 +170,7 @@ table is written.
     or nodal curve, against the exact solution.
   - 2D (matplotlib): 0-forms and 2-forms as `pcolormesh` of point values /
     cell densities; 1-forms as component maps and a `quiver` of the proxy
-    vector field; bundle-valued forms one component per panel.
+    vector field.
   - 3D (pyvista, off-screen): `StructuredGrid` / `ImageData` with slices,
     iso-surfaces and glyphs for 1- and 2-form proxies; saved as PNG, and
     optionally as VTK files for ParaView.
@@ -180,6 +189,21 @@ Done when: convergence plots show design order for every reconstruction
 orientations in 1D, 2D and 3D, and the plotting commands produce figures
 for each dimension.
 
+## Milestone 5: Bundle-valued forms
+
+Deferred until scalar forms work end to end through Milestone 4.
+
+- Form spaces with trivial, tangent and cotangent bundles; Lie derivative
+  applied componentwise (valid for trivial bundles; tangent and cotangent
+  bundles need the bracket/connection terms, which wait on DecLib's
+  connections and covariant derivative).
+- Initial conditions and exact solutions for bundle-valued forms.
+- Config schema, diagnostics (per-component errors, norms of the fiber)
+  and plotting (one component per panel) extended to bundles.
+
+Done when: bundle-valued forms with trivial bundles converge at the same
+orders as their scalar components.
+
 ## Dependencies on DecLib
 
 Things this project may need from DecLib, to raise there rather than work
@@ -188,12 +212,8 @@ around here:
 - A Lie derivative that accepts non-bilinear (upwind/WENO) schemes, or
   confirmation that composing `InteriorProduct` with d is the intended
   route.
-- An installable CMake package config (`DecLibConfig.cmake`) so this
-  project can `find_package` it. DecLib declares a `DecLibTargets` export
-  set but does not install a config file yet; until it does, this project
-  can pull DecLib in with `add_subdirectory`/`FetchContent`.
-- The `from_vector_field` helper (an open question in DecLib's TODO), to
-  build fluxes and vector 0-forms from an analytic velocity.
+- CMake packaging and an HDF5-enabled PETSc cache: planned as the first
+  item of Milestone 1.
 - A reconstruction of point values / proxy vectors from cochains for
   plotting k-forms with 0 < k < n.
 - Non-periodic boundaries with inflow data, if non-periodic test cases are
@@ -201,7 +221,4 @@ around here:
 
 ## Open questions for Chris
 
-- Output format for fields: HDF5 (needs PETSc built with HDF5) or PETSc
-  binary?
-- Should bundle-valued forms be in the first milestone, or after scalar
-  forms work end to end?
+None at the moment.
