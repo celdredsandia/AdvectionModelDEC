@@ -75,11 +75,15 @@ reports errors.
   rotation (2D, 3D about an axis), divergence-free deformational flow
   (LeVeque-type, reverses at T/2), and a compressible (non-divergence-free)
   field to exercise density vs scalar behaviour.
-- **Lie derivative operator.** A DecLib `NonlinearOperator`,
-  `F(alpha) = -L_X alpha`, that works for every reconstruction:
-  - bilinear (centered): wrap DecLib's Lie derivative / `fix_left`;
-  - nonlinear (upwind, WENO): apply `InteriorProduct` and d directly, with
-    the Jacobian from `InteriorProduct::linearization` for implicit solves.
+- **Lie derivative operator.** `F(alpha) = -L_X alpha` as a DecLib
+  `NonlinearOperator`, using the composed Cartan form d i_X + i_X d that
+  DecLib provides (no new Lie derivative in DecLib):
+  - centered (bilinear): `declib::lie_derivative(X, space, scheme)`;
+  - upwind and WENO: `declib::lie_derivative` rejects non-bilinear schemes,
+    so apply the same composition from DecLib's `InteriorProduct` and
+    `ExteriorDerivative` (dropping d i_X for k = 0 and i_X d for k = n), with
+    the Jacobian composed the same way from `InteriorProduct::linearization`
+    for implicit solves.
 - **Initial conditions.** A registry of smooth and non-smooth initial forms
   given as callables for `FormSpace::from_function`: Gaussian bump, cosine
   bells, sine waves, slotted cylinder / step (for overshoot testing), and
@@ -209,9 +213,6 @@ orders as their scalar components.
 Things this project may need from DecLib, to raise there rather than work
 around here:
 
-- A Lie derivative that accepts non-bilinear (upwind/WENO) schemes, or
-  confirmation that composing `InteriorProduct` with d is the intended
-  route.
 - CMake packaging and an HDF5-enabled PETSc cache: planned as the first
   item of Milestone 1.
 - A reconstruction of point values / proxy vectors from cochains for
