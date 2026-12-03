@@ -63,7 +63,7 @@ installs a prebuilt PETSc with Kokkos and HDF5 into `/opt/petsc`:
 git clone https://github.com/celdredsandia/DecLib.git
 sudo DecLib/tools/cloud-setup.sh
 sudo apt-get install libyaml-cpp-dev
-export PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig
+export PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig Kokkos_DIR=/opt/petsc/lib/cmake/Kokkos
 cmake -S DecLib -B DecLib/build -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx \
       -DDECLIB_BUILD_TESTS=OFF -DDECLIB_BUILD_EXAMPLES=OFF

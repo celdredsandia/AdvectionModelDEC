@@ -21,6 +21,7 @@ jobs:
       OMP_NUM_THREADS: "1"
       OMP_PROC_BIND: "false"
       PKG_CONFIG_PATH: /opt/petsc/lib/pkgconfig
+      Kokkos_DIR: /opt/petsc/lib/cmake/Kokkos
     steps:
       - uses: actions/checkout@v4
 
