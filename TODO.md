@@ -5,9 +5,9 @@ Plan for AdvectionModelDEC: a solver for the advection equation
     ∂α/∂t + L_X α = 0
 
 for straight and twisted k-forms α (k = 0..n, n = 1, 2, 3), built on [DecLib++](https://github.com/celdredsandia/DecLib).
-No code exists yet. The solver is a C++ package on DecLib's C++ API; the
-workflow around it (configs, sweeps, batch runs, convergence studies,
-plotting) is Python. Scalar forms come first; bundle-valued forms are a later milestone.
+The solver is a C++ package on DecLib's C++ API; the workflow around it
+(configs, sweeps, batch runs, convergence studies, plotting) is Python.
+`README.md` lists what works now; this file lists what remains. Scalar forms come first; bundle-valued forms are a later milestone.
 Work is grouped into five milestones, in the order they
 are expected to happen. Each item says how to know it is done. Update this
 file in the same pull request that finishes, starts or discovers an item.
@@ -37,72 +37,44 @@ file in the same pull request that finishes, starts or discovers an item.
   so the SSPRK families and implicit methods share one interface and one set
   of diagnostics. No PETSc `TS`; implicit solves use DecLib's KSP inverses
   and SNES attachment.
-- **Config parsing in C++.** yaml-cpp (found or fetched by CMake). The
+- **Config parsing in C++.** yaml-cpp (an installed copy, e.g. Ubuntu's
+  `libyaml-cpp-dev`). The
   Python side owns the schema definition and validates configs before a
   run; the C++ side rejects unknown keys so the two cannot drift silently.
-- **Outputs.** One directory per run: the resolved config (YAML), a metrics
-  time series (CSV), and solution snapshots with the grid coordinates and
-  cell measures needed to plot them. Fields are written as HDF5 through
-  PETSc's HDF5 viewer (`PetscViewerHDF5`) and read in Python with h5py, so
+- **Outputs.** One directory per run: the resolved config (YAML) and one
+  HDF5 file, `run.h5`, written with DecLib's `CheckpointFile`: the mesh,
+  the solution, exact solution and velocity as time series of forms, and
+  the diagnostics time series in a `/diagnostics` group. No CSV anywhere:
+  sweep summaries and convergence tables are HDF5 too. C++ reloads meshes
+  and forms with `CheckpointFile::load_manifold()` / `load()` (on any
+  number of ranks), Python reads the same files with h5py, and
+  `CheckpointFile::write_xdmf()` makes them readable by ParaView and VisIt.
   PETSc must be built with HDF5 (`--download-hdf5`).
 
 ## Milestone 1: Core solver
 
-The smallest thing that advects any k-form with any supported velocity and
-reports errors.
+Done: DecLib packaging (celdredsandia/DecLib#13), the CMake package, the
+`advect` driver, velocity fields, initial conditions, exact solutions,
+the Lie derivative right-hand side, diagnostics and `CheckpointFile` output (`run.h5`), with
+tests (see `README.md`). Follow-ups found on the way:
 
-- **DecLib packaging** (a pull request in DecLib). Install a
-  `DecLibConfig.cmake` and `DecLibConfigVersion.cmake` that export the
-  `DecLibTargets` set (as `DecLib::declib`) and find PETSc, Kokkos and MPI
-  for the consumer; add `--download-hdf5` to DecLib's `petsc-cache` PETSc
-  build and to the documented configure line. Done when a separate CMake
-  project builds against an installed DecLib with `find_package(DecLib)`,
-  tested in DecLib's CI. In progress: celdredsandia/DecLib#13.
-- **Package skeleton.** CMake project with `include/advectiondec/`,
-  `src/`, `apps/advect.cpp`, GoogleTest `tests/`, and `python/` (a
-  `pyproject.toml` for the workflow tools, with pytest). README with build
-  instructions pointing at DecLib's build (or its `tools/cloud-setup.sh` +
-  `petsc-cache` tarball for CI and cloud sessions).
-- **Problem setup.** Build a `DiscreteManifold` from (dimension, cells,
-  lengths, periodicity, grid mapping) and the form space from (degree,
-  orientation), scalar-valued.
-- **Velocity fields.** A registry of analytic velocity fields, each able to
-  produce both representations with DecLib's `FormSpace::from_vector_field`:
-  the flux (`FieldKind::NMinusOneForm`) in a twisted (n−1)-form space, and
-  the components (`FieldKind::Components`) in a straight tangent-bundle
-  0-form space. Steady and time-dependent fields (time-dependent ones
-  are re-evaluated at each stage time). Initial set: constant, solid-body
-  rotation (2D, 3D about an axis), divergence-free deformational flow
-  (LeVeque-type, reverses at T/2), and a compressible (non-divergence-free)
-  field to exercise density vs scalar behaviour.
-- **Lie derivative operator.** Use DecLib's composed Cartan form
-  d i_X + i_X d: `declib::LieDerivative`, a `NonlinearOperator` for every
-  reconstruction (centered, upwind, WENO3, WENO5), whose `jacobian` gives
-  the linearization for implicit solves. `declib::lie_derivative` (a linear
-  operator, centered and upwind only) can be used where a linear operator is
-  wanted. The right-hand side is F(alpha) = -L_X alpha.
-- **Initial conditions.** A registry of smooth and non-smooth initial forms
-  given as callables for `FormSpace::from_function`: Gaussian bump, cosine
-  bells, sine waves, slotted cylinder / step (for overshoot testing), and
-  k-form versions (e.g. α = f(x) dx^i ∧ …) for each degree.
-- **Exact solutions.** α(t) = (φ_t^{-1})^* α_0 where φ_t is the flow map.
-  Closed form for constant and solid-body flows; for flows that return to
-  the start (deformational flow over a period) use α(T) = α_0.
-- **Single-run driver.** `advect cfg.yaml` (also `mpiexec -n N advect
-  cfg.yaml`): sets up, steps to the final time, writes the outputs above.
-  PETSc options can be appended on the command line.
-
-Done when: a 2D straight 0-form and a twisted 2-form are each advected by
-solid-body rotation with both velocity representations and every
-reconstruction, and the errors at one revolution decrease under refinement.
+- **Restart.** `run.h5` already holds everything a restart needs: open it
+  with `FileMode::Append`, load the last `solution` step, `truncate()` the
+  series if restarting earlier, and continue. Add `advect --restart DIR`.
+- **Rotation on a periodic box.** The solid-body field is not periodic, so a
+  solution has to stay inside the inscribed ball. A non-periodic grid with
+  inflow data, or a periodic rotation-like field, would lift that.
+- **Solid-body rotation rates are pre-asymptotic** on the grids the unit
+  test can afford (24 and 48 cells). Milestone 4's convergence studies
+  should measure them on finer grids.
 
 ## Milestone 2: Time integrators
 
-- **Explicit RK from Shu–Osher tableaux** (C++, our own implementation), demonstrated with the SSPRK
-  families: SSPRK(s,2) for any s ≥ 2, SSPRK(s,3) for s = m² (incl. SSPRK(3,3)
-  and SSPRK(4,3)), SSPRK(10,4), plus forward Euler and classical RK4 as
-  references. Each method knows its order and SSP coefficient, so the
-  driver can set dt from a CFL number.
+- **Explicit RK from Shu–Osher tableaux** (C++, our own implementation).
+  The generic `ShuOsherRK` exists with forward Euler, SSPRK(2,2) and
+  SSPRK(3,3), each knowing its order and SSP coefficient. Still to add:
+  SSPRK(s,2) for any s ≥ 2, SSPRK(s,3) for s = m² (incl. SSPRK(4,3)),
+  SSPRK(10,4), and classical RK4 as a reference.
 - **Implicit methods** (our own stepping, solves through DecLib's KSP
   inverses and SNES): implicit midpoint first, then the
   trapezoidal rule / Crank–Nicolson and optionally Gauss–Legendre and SDIRK.
@@ -114,8 +86,9 @@ reconstruction, and the errors at one revolution decrease under refinement.
   `examples/advection.cpp`): the skew form ½(K − M⁻¹K†M) with implicit
   midpoint, to verify energy conservation to round-off for centered
   schemes.
-- **CFL and dt.** dt from a CFL number, max |X| and h, or fixed dt; final
-  time rounded to a whole number of steps.
+- **CFL and dt.** Done for explicit methods (dt from the CFL number, max |X|
+  and h, or a fixed dt, rounded to a whole number of steps). Still to do:
+  scale the CFL limit by the SSP coefficient, and implicit methods' dt.
 
 Done when: each integrator measures its design order in time on a smooth
 problem with a fine grid, and implicit midpoint conserves the discrete
@@ -123,35 +96,29 @@ energy of the split form to round-off.
 
 ## Milestone 3: Configs, sweeps and the run workflow
 
-- **YAML config schema,** defined in Python (dataclasses or pydantic, with
-  clear errors) and mirrored by the C++ reader, covering: mesh (dim, cells, lengths, periodicity, grid
-  mapping), form (degree, orientation; bundle once Milestone 5 lands),
-  velocity (field,
-  representation, parameters), initial condition and parameters,
-  discretization (reconstruction, WENO epsilon, velocity order), time
-  integrator (method, CFL or dt, final time, solver options), output
-  (snapshot cadence, diagnostics, plots), and run metadata (name, seed,
-  MPI ranks).
+- **YAML config schema in Python.** The C++ reader
+  (`include/advectiondec/config.hpp`) defines the keys today and rejects
+  unknown ones. Still to do: the same schema in `advectiondec_tools`
+  (dataclasses or pydantic, with clear errors) so configs are validated
+  before a run, plus solver options once implicit methods exist and run
+  metadata (seed, MPI ranks). Mesh periodicity becomes a key when
+  non-periodic grids are supported.
 - **Sweep generator.** `advect sweep sweep.yaml -o runs/` expands a base
   config plus a `sweep:` block into one config per combination. Supports
   Cartesian products and zipped lists over any dotted key (e.g.
-  `discretization.reconstruction`, `initial_condition.name`,
+  `discretization.reconstruction`, `initial_condition.profile`,
   `time.method`, `mesh.cells`, `velocity.representation`,
   `form.orientation`). Generated names are deterministic and readable.
 - **Batch runner** (Python). `advect-runs run runs/` launches the `advect`
   executable for every config, serially or
   with a process pool, optionally each under `mpiexec -n N`; skips runs
-  whose outputs are complete; collects a summary table (CSV) of final
-  errors and diagnostics across the sweep.
-- **Diagnostics,** computed in C++ and recorded every N steps:
-  - errors against the exact solution in L1, L2 (DecLib mass/pairing
-    norms) and L∞;
-  - integral invariants: total mass ∫α for top forms (twisted n-forms),
-    discrete energy ½⟨α, Mα⟩;
-  - for scalars (0-forms) and densities (n-forms): min and max, and
-    undershoot/overshoot relative to the bounds of the initial data (for a
-    density under a compressible flow, relative to the exact solution's
-    bounds instead, since the initial bounds do not hold).
+  whose outputs are complete (a closed `run.h5` with the final time);
+  collects a summary of final errors and diagnostics across the sweep into
+  `summary.h5` (one dataset per diagnostic, one entry per run, plus the
+  swept parameters as string and number datasets), read back as a table.
+- **Diagnostics** are done in C++ (errors in L1, L2, L∞; mass of n-forms;
+  energy norm; min, max, undershoot and overshoot of scalars and densities).
+  The summary table above collects their final values.
 
 Done when: a sweep YAML over reconstruction × initial condition × time
 method generates configs, the batch runner executes them, and the summary
@@ -163,10 +130,18 @@ table is written.
   `advect-runs converge`)
   runs a base config on a sequence of grids at fixed CFL (or fixed dt, for
   spatial-only studies, or fixed grid for temporal studies), and computes
-  observed orders between successive levels in every norm. Output: a CSV
-  table and a log–log plot with reference slopes. Convergence studies can
+  observed orders between successive levels in every norm. Each level is
+  an ordinary run directory; the study writes `convergence.h5` (cells, dt,
+  errors in every norm and the observed orders, one entry per level, and
+  the paths of the level runs) and a log–log plot with reference slopes.
+  Where the exact solution is unknown at the final time, the error is
+  taken against the finest level, reloaded from its `run.h5` with
+  `CheckpointFile` and restricted to the coarser grids in C++. Convergence studies can
   themselves be swept (e.g. one study per reconstruction).
-- **Solution plotting** (Python, from the output files).
+- **Solution plotting** (Python, from `run.h5`; for 3D and for 1- and
+  2-form proxies, reconstruct proxies in C++ with DecLib's
+  `ProxyReconstruction` and save them to the run file so `run.xdmf` and
+  the Python plots both see them).
   - 1D (matplotlib): the cochain as a piecewise-constant (cell densities)
     or nodal curve, against the exact solution.
   - 2D (matplotlib): 0-forms and 2-forms as `pcolormesh` of point values /

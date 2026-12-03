@@ -1,0 +1,252 @@
+#include "advectiondec/config.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+#include <yaml-cpp/yaml.h>
+
+#include "advectiondec/fields.hpp"
+#include "advectiondec/stepper.hpp"
+
+namespace advectiondec {
+
+namespace {
+
+[[noreturn]] void fail(const std::string& where, const std::string& what)
+{
+    throw ConfigError(where + ": " + what);
+}
+
+void check_keys(const YAML::Node& node, const std::string& where, std::initializer_list<const char*> allowed)
+{
+    if (!node.IsMap()) fail(where, "expected a mapping");
+    const std::set<std::string> ok(allowed.begin(), allowed.end());
+    for (const auto& kv : node) {
+        const auto key = kv.first.as<std::string>();
+        if (!ok.count(key)) {
+            std::string list;
+            for (const auto& k : ok) list += (list.empty() ? "" : ", ") + k;
+            fail(where, "unknown key '" + key + "' (allowed: " + list + ")");
+        }
+    }
+}
+
+template <class T>
+void read(const YAML::Node& node, const char* key, const std::string& where, T& out)
+{
+    const auto v = node[key];
+    if (!v) return;
+    try {
+        out = v.as<T>();
+    } catch (const YAML::Exception&) {
+        fail(where + "." + key, "invalid value");
+    }
+}
+
+template <class T>
+void read_list(const YAML::Node& node, const char* key, const std::string& where, std::vector<T>& out)
+{
+    const auto v = node[key];
+    if (!v) return;
+    try {
+        if (v.IsSequence()) out = v.as<std::vector<T>>();
+        else out = {v.as<T>()};
+    } catch (const YAML::Exception&) {
+        fail(where + "." + key, "expected a number or a list of numbers");
+    }
+}
+
+Params read_params(const YAML::Node& node, const std::string& where)
+{
+    Params p;
+    if (!node) return p;
+    if (!node.IsMap()) fail(where, "expected a mapping");
+    for (const auto& kv : node) {
+        const auto key = kv.first.as<std::string>();
+        std::vector<Real> values;
+        try {
+            if (kv.second.IsSequence()) values = kv.second.as<std::vector<Real>>();
+            else values = {kv.second.as<Real>()};
+        } catch (const YAML::Exception&) {
+            fail(where + "." + key, "expected a number or a list of numbers");
+        }
+        p[key] = values;
+    }
+    return p;
+}
+
+void one_of(const std::string& value, const std::string& where, std::initializer_list<const char*> allowed)
+{
+    for (const char* a : allowed)
+        if (value == a) return;
+    std::string list;
+    for (const char* a : allowed) list += (list.empty() ? "" : ", ") + std::string(a);
+    fail(where, "'" + value + "' is not one of " + list);
+}
+
+void validate(Config& c)
+{
+    auto& m = c.mesh;
+    if (m.dim < 1 || m.dim > 3) fail("mesh.dim", "must be 1, 2 or 3");
+    if (static_cast<int>(m.cells.size()) != m.dim) fail("mesh.cells", "needs one entry per axis");
+    for (auto n : m.cells)
+        if (n < 4) fail("mesh.cells", "needs at least 4 cells per axis");
+    if (m.lengths.empty()) m.lengths.assign(m.dim, 1.0);
+    if (m.origin.empty()) m.origin.assign(m.dim, 0.0);
+    if (static_cast<int>(m.lengths.size()) != m.dim) fail("mesh.lengths", "needs one entry per axis");
+    if (static_cast<int>(m.origin.size()) != m.dim) fail("mesh.origin", "needs one entry per axis");
+    for (auto L : m.lengths)
+        if (!(L > 0)) fail("mesh.lengths", "must be positive");
+    one_of(m.mapping, "mesh.mapping", {"straight_on_primal", "twisted_on_primal"});
+
+    if (c.form.degree < 0 || c.form.degree > m.dim) fail("form.degree", "must be between 0 and mesh.dim");
+    one_of(c.form.orientation, "form.orientation", {"straight", "twisted"});
+
+    one_of(c.velocity.representation, "velocity.representation", {"flux", "vector"});
+
+    one_of(c.discretization.reconstruction, "discretization.reconstruction", {"centered", "upwind", "weno3", "weno5"});
+    if (!(c.discretization.weno_epsilon > 0)) fail("discretization.weno_epsilon", "must be positive");
+    const int vo = c.discretization.velocity_order;
+    if (vo != 2 && vo != 4 && vo != 6) fail("discretization.velocity_order", "must be 2, 4 or 6");
+
+    if (!(c.time.final_time > 0)) fail("time.final_time", "must be positive");
+    if (c.time.dt < 0) fail("time.dt", "must not be negative");
+    if (c.time.dt == 0 && !(c.time.cfl > 0)) fail("time.cfl", "must be positive when time.dt is not set");
+    try {
+        (void)make_stepper(c.time.method);
+    } catch (const std::invalid_argument& e) {
+        fail("time.method", e.what());
+    }
+
+    if (c.output.diagnostics_every < 1) fail("output.diagnostics_every", "must be at least 1");
+    if (c.output.snapshots_every < 0) fail("output.snapshots_every", "must not be negative");
+
+    // Field and profile names and parameters, and the component count.
+    (void)make_velocity(c.velocity, m.dim, m.lengths, m.origin);
+    (void)make_initial_condition(c.initial_condition, m.dim, c.form.degree, m.lengths, m.origin);
+}
+
+std::string list(const std::vector<Real>& v)
+{
+    std::ostringstream s;
+    s.precision(17);
+    s << "[";
+    for (std::size_t i = 0; i < v.size(); ++i) s << (i ? ", " : "") << v[i];
+    s << "]";
+    return s.str();
+}
+
+} // namespace
+
+Config parse_config(const std::string& yaml)
+{
+    YAML::Node root;
+    try {
+        root = YAML::Load(yaml);
+    } catch (const YAML::Exception& e) {
+        throw ConfigError(std::string("YAML: ") + e.what());
+    }
+    if (!root || root.IsNull()) throw ConfigError("config is empty");
+    check_keys(root, "config",
+               {"name", "mesh", "form", "velocity", "initial_condition", "discretization", "time", "output"});
+    Config c;
+    read(root, "name", "config", c.name);
+
+    const auto mesh = root["mesh"];
+    if (!mesh) fail("config", "missing 'mesh'");
+    check_keys(mesh, "mesh", {"dim", "cells", "lengths", "origin", "mapping"});
+    read(mesh, "dim", "mesh", c.mesh.dim);
+    read_list(mesh, "cells", "mesh", c.mesh.cells);
+    read_list(mesh, "lengths", "mesh", c.mesh.lengths);
+    read_list(mesh, "origin", "mesh", c.mesh.origin);
+    read(mesh, "mapping", "mesh", c.mesh.mapping);
+    if (mesh["cells"] && mesh["cells"].IsScalar()) c.mesh.cells.assign(c.mesh.dim, c.mesh.cells.at(0));
+
+    if (const auto f = root["form"]) {
+        check_keys(f, "form", {"degree", "orientation"});
+        read(f, "degree", "form", c.form.degree);
+        read(f, "orientation", "form", c.form.orientation);
+    }
+    if (const auto v = root["velocity"]) {
+        check_keys(v, "velocity", {"field", "representation", "params"});
+        read(v, "field", "velocity", c.velocity.field);
+        read(v, "representation", "velocity", c.velocity.representation);
+        c.velocity.params = read_params(v["params"], "velocity.params");
+    }
+    if (const auto ic = root["initial_condition"]) {
+        check_keys(ic, "initial_condition", {"profile", "params", "components"});
+        read(ic, "profile", "initial_condition", c.initial_condition.profile);
+        c.initial_condition.params = read_params(ic["params"], "initial_condition.params");
+        read_list(ic, "components", "initial_condition", c.initial_condition.components);
+    }
+    if (const auto d = root["discretization"]) {
+        check_keys(d, "discretization", {"reconstruction", "weno_epsilon", "velocity_order"});
+        read(d, "reconstruction", "discretization", c.discretization.reconstruction);
+        read(d, "weno_epsilon", "discretization", c.discretization.weno_epsilon);
+        read(d, "velocity_order", "discretization", c.discretization.velocity_order);
+    }
+    if (const auto t = root["time"]) {
+        check_keys(t, "time", {"method", "cfl", "dt", "final_time"});
+        read(t, "method", "time", c.time.method);
+        read(t, "cfl", "time", c.time.cfl);
+        read(t, "dt", "time", c.time.dt);
+        read(t, "final_time", "time", c.time.final_time);
+    }
+    if (const auto o = root["output"]) {
+        check_keys(o, "output", {"directory", "diagnostics_every", "snapshots_every", "write_exact"});
+        read(o, "directory", "output", c.output.directory);
+        read(o, "diagnostics_every", "output", c.output.diagnostics_every);
+        read(o, "snapshots_every", "output", c.output.snapshots_every);
+        read(o, "write_exact", "output", c.output.write_exact);
+    }
+    validate(c);
+    return c;
+}
+
+Config load_config(const std::string& path)
+{
+    std::ifstream in(path);
+    if (!in) throw ConfigError("cannot open config file '" + path + "'");
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return parse_config(ss.str());
+}
+
+std::string to_yaml(const Config& c)
+{
+    std::ostringstream s;
+    s.precision(17);
+    auto params = [&](const Params& p, const char* indent) {
+        if (p.empty()) {
+            s << " {}\n";
+            return;
+        }
+        s << "\n";
+        for (const auto& [k, v] : p) s << indent << k << ": " << list(v) << "\n";
+    };
+    std::vector<Real> cells(c.mesh.cells.begin(), c.mesh.cells.end());
+    s << "name: \"" << c.name << "\"\n";
+    s << "mesh:\n  dim: " << c.mesh.dim << "\n  cells: " << list(cells) << "\n  lengths: " << list(c.mesh.lengths)
+      << "\n  origin: " << list(c.mesh.origin) << "\n  mapping: " << c.mesh.mapping << "\n";
+    s << "form:\n  degree: " << c.form.degree << "\n  orientation: " << c.form.orientation << "\n";
+    s << "velocity:\n  field: " << c.velocity.field << "\n  representation: " << c.velocity.representation
+      << "\n  params:";
+    params(c.velocity.params, "    ");
+    s << "initial_condition:\n  profile: " << c.initial_condition.profile << "\n  params:";
+    params(c.initial_condition.params, "    ");
+    if (!c.initial_condition.components.empty())
+        s << "  components: " << list(c.initial_condition.components) << "\n";
+    s << "discretization:\n  reconstruction: " << c.discretization.reconstruction
+      << "\n  weno_epsilon: " << c.discretization.weno_epsilon
+      << "\n  velocity_order: " << c.discretization.velocity_order << "\n";
+    s << "time:\n  method: " << c.time.method << "\n  cfl: " << c.time.cfl << "\n  dt: " << c.time.dt
+      << "\n  final_time: " << c.time.final_time << "\n";
+    s << "output:\n  directory: \"" << c.output.directory << "\"\n  diagnostics_every: " << c.output.diagnostics_every
+      << "\n  snapshots_every: " << c.output.snapshots_every
+      << "\n  write_exact: " << (c.output.write_exact ? "true" : "false") << "\n";
+    return s.str();
+}
+
+} // namespace advectiondec

@@ -22,16 +22,15 @@ for what the project does and `TODO.md` for the plan and what remains.
 
 ## Layout
 
-The target layout (directories are created as the work reaches them):
-
 | Path | What lives there |
 |---|---|
-| `include/advectiondec/` | Public headers of the solver library |
+| `include/advectiondec/` | Public headers: `config`, `fields` (velocities, profiles, exact solutions), `problem` (grid, spaces, right-hand side), `stepper`, `diagnostics`, `output`, `solver` |
 | `src/` | Library implementation |
 | `apps/advect.cpp` | The `advect` executable |
-| `tests/` | GoogleTest suite |
-| `python/` | Workflow package (`pyproject.toml`), with its pytest suite |
-| `configs/` | Example run, sweep and convergence configs |
+| `tests/` | GoogleTest suite; `CMakeLists.txt` also runs every `configs/examples/*.yaml` through `advect` |
+| `python/` | Workflow package `advectiondec_tools` (`pyproject.toml`), with its pytest suite |
+| `configs/examples/` | Example run configs, each run as a CTest test |
+| `.github/workflows/ci.yml` | CI: PETSc cache, DecLib install, build, CTest, pytest |
 
 ## Build and test
 
@@ -62,6 +61,21 @@ Then build this project against it with
 to use a DecLib build tree directly). The DecLib package configuration finds
 PETSc, Kokkos and MPI where DecLib found them.
 
+Also install yaml-cpp (`sudo apt-get install libyaml-cpp-dev`), then:
+
+```bash
+export PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx \
+      -DCMAKE_PREFIX_PATH=/opt/declib -DADVECTIONDEC_MPIEXEC_PREFLAGS=--oversubscribe
+cmake --build build -j
+ctest --test-dir build --output-on-failure        # C++ on 1 and 2 ranks + example runs
+pip install -e "python[test]"
+ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also reads the example runs
+```
+
+- Run one C++ test: `./build/tests/advectiondec_tests --gtest_filter='Solver.*'`.
+  Convergence tests print their rates (`rate ...` lines).
 - Set `OMP_NUM_THREADS=1` when running several MPI ranks on a small machine.
   As root, OpenMPI also needs `OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1`.
 - Before pushing, the C++ tests and the pytest suite must both pass.
@@ -88,10 +102,12 @@ PETSc, Kokkos and MPI where DecLib found them.
   configs before a run. The C++ reader (yaml-cpp) mirrors it and rejects
   unknown keys, so the two cannot drift silently. A change to the schema
   updates both sides and the example configs together.
-- **Outputs.** One directory per run: the resolved config (YAML), a
-  diagnostics time series (CSV) and HDF5 snapshots written with
-  `PetscViewerHDF5`, including the coordinates and cell measures needed to
-  plot them. Python reads them with h5py.
+- **Outputs.** One directory per run: the resolved config (YAML) and
+  `run.h5`, a DecLib `CheckpointFile` holding the mesh, the forms (as time
+  series) and the diagnostics (`/diagnostics`). Write fields only through
+  `CheckpointFile`, not raw `PetscViewerHDF5` or CSV, so C++ can reload
+  them on any number of ranks; Python reads them with h5py through
+  `advectiondec_tools`. Summaries and convergence tables are HDF5 too.
 - **Diagnostics.** Errors against exact solutions (L1, L2, L∞), mass and
   energy, and for scalars (0-forms) and densities (n-forms) the min, max,
   undershoot and overshoot. They are computed in C++ and written to the

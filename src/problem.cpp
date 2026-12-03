@@ -1,0 +1,132 @@
+#include "advectiondec/problem.hpp"
+
+#include <algorithm>
+#include <limits>
+
+namespace advectiondec {
+
+namespace {
+
+declib::Reconstruction reconstruction_of(const std::string& name)
+{
+    if (name == "centered") return declib::Reconstruction::Centered;
+    if (name == "upwind") return declib::Reconstruction::Upwind;
+    if (name == "weno3") return declib::Reconstruction::WENO3;
+    return declib::Reconstruction::WENO5;
+}
+
+std::string label_of(unsigned axes)
+{
+    if (axes == 0) return "pt";
+    std::string s;
+    for (int a = 0; a < 3; ++a)
+        if (axes >> a & 1u) s += "xyz"[a];
+    return s;
+}
+
+template <int Dim>
+void build_grid(Problem& p, MPI_Comm comm)
+{
+    const auto& m = p.config.mesh;
+    typename declib::stag::Topology<Dim>::Options to;
+    for (int a = 0; a < Dim; ++a) {
+        to.cells[a] = m.cells[a];
+        to.boundary[a] = declib::stag::Boundary::Periodic;
+    }
+    to.stencil_width = std::max(1, p.scheme->stencil_width());
+    auto topo = declib::stag::Topology<Dim>::create(comm, to);
+    typename declib::stag::UniformGeometry<Dim>::Options go;
+    for (int a = 0; a < Dim; ++a) {
+        go.lengths[a] = m.lengths[a];
+        go.origin[a] = m.origin[a];
+    }
+    auto geom = declib::stag::UniformGeometry<Dim>::create(topo, go);
+    const auto mapping = m.mapping == "twisted_on_primal" ? declib::GridMapping::twisted_on_primal()
+                                                          : declib::GridMapping::straight_on_primal();
+    p.manifold = declib::DiscreteManifold::create(topo, geom, mapping);
+    const auto o = p.config.form.orientation == "twisted" ? declib::Orientation::Twisted : declib::Orientation::Straight;
+    p.space = p.manifold->space(p.config.form.degree, o);
+    for (const auto& s : topo->strata(p.space->cells())) p.strata.push_back({s.location, s.axes, label_of(s.axes)});
+    for (int a = 0; a < Dim; ++a) p.spacing.push_back(geom->spacing(a));
+}
+
+// Components are read as dx-coefficients, except 1-forms in 2D, which need a reading.
+declib::FieldKind components_kind(int degree, int dim)
+{
+    return degree == 1 && dim == 2 ? declib::FieldKind::OneForm : declib::FieldKind::Components;
+}
+
+} // namespace
+
+Problem make_problem(const Config& config, MPI_Comm comm)
+{
+    Problem p;
+    p.config = config;
+    p.dim = config.mesh.dim;
+    declib::ExtrusionScheme::Options so;
+    so.reconstruction = reconstruction_of(config.discretization.reconstruction);
+    so.weno_epsilon = config.discretization.weno_epsilon;
+    so.velocity_order = config.discretization.velocity_order;
+    p.scheme = declib::ExtrusionScheme::create(so);
+    switch (p.dim) {
+    case 1: build_grid<1>(p, comm); break;
+    case 2: build_grid<2>(p, comm); break;
+    default: build_grid<3>(p, comm); break;
+    }
+    const int n = p.dim;
+    if (config.velocity.representation == "flux") {
+        p.velocity_space = p.manifold->space(n - 1, declib::Orientation::Twisted);
+        p.velocity_kind = declib::FieldKind::NMinusOneForm;
+    } else {
+        p.velocity_space = p.manifold->space(declib::FormType{0, declib::Orientation::Straight, declib::Bundle::tangent(n)});
+        p.velocity_kind = declib::FieldKind::Components;
+    }
+    p.velocity = make_velocity(config.velocity, n, config.mesh.lengths, config.mesh.origin);
+    p.initial = make_initial_condition(config.initial_condition, n, config.form.degree, config.mesh.lengths,
+                                       config.mesh.origin);
+    return p;
+}
+
+declib::Form Problem::project(const declib::FormFunction& omega) const
+{
+    return space->from_function(omega, components_kind(config.form.degree, dim), declib::Quadrature{6});
+}
+
+declib::Form Problem::velocity_form(Real t) const
+{
+    const VelocityField* X = velocity.get();
+    const int n = dim;
+    auto u = [X, t, n](std::span<const Real> x, std::span<declib::Scalar> v) {
+        Real w[3];
+        X->velocity(x, t, std::span<Real>(w, n));
+        for (int a = 0; a < n; ++a) v[a] = w[a];
+    };
+    return velocity_space->from_vector_field(u, velocity_kind, declib::Quadrature{6});
+}
+
+Real Problem::cfl_dt(Real t) const
+{
+    const Real h = *std::min_element(spacing.begin(), spacing.end());
+    const Real s = velocity->max_speed(t);
+    if (!(s > 0)) return std::numeric_limits<Real>::infinity();
+    return config.time.cfl * h / s;
+}
+
+AdvectionRHS::AdvectionRHS(const Problem& problem, Real t0)
+    : problem_(problem), X_(problem.velocity_form(t0)), t_X_(t0),
+      L_(declib::LieDerivative::create(X_, problem.space, problem.scheme))
+{
+}
+
+void AdvectionRHS::evaluate(const declib::Form& u, Real t, declib::Form& f)
+{
+    if (!problem_.velocity->steady() && t != t_X_) {
+        const declib::Form Xt = problem_.velocity_form(t);
+        PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X_.global_vec()));
+        t_X_ = t;
+    }
+    L_->apply(u, f);
+    f.scale(-1);
+}
+
+} // namespace advectiondec

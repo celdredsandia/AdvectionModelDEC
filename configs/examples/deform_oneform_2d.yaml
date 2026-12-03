@@ -1,0 +1,9 @@
+# A straight 1-form through LeVeque's reversing deformation; exact again at t = T.
+name: deform_oneform_2d
+mesh: {dim: 2, cells: [32, 32]}
+form: {degree: 1, orientation: straight}
+velocity: {field: deformation, representation: flux, params: {period: 1.0}}
+initial_condition: {profile: gaussian, params: {center: [0.5, 0.3], width: 0.1}, components: [1.0, 0.5]}
+discretization: {reconstruction: weno3}
+time: {method: ssprk33, cfl: 0.4, final_time: 1.0}
+output: {directory: runs/deform_oneform_2d, diagnostics_every: 10}

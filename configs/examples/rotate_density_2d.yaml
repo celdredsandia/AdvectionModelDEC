@@ -1,0 +1,9 @@
+# A twisted 2-form (a density) carried once around by solid-body rotation.
+name: rotate_density_2d
+mesh: {dim: 2, cells: [48, 48]}
+form: {degree: 2, orientation: twisted}
+velocity: {field: solid_body, representation: vector, params: {omega: 6.283185307179586}}
+initial_condition: {profile: cosine_bell, params: {center: [0.5, 0.75], radius: 0.15}}
+discretization: {reconstruction: weno5}
+time: {method: ssprk33, cfl: 0.4, final_time: 1.0}
+output: {directory: runs/rotate_density_2d, diagnostics_every: 10, snapshots_every: 50}
