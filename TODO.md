@@ -75,15 +75,12 @@ reports errors.
   rotation (2D, 3D about an axis), divergence-free deformational flow
   (LeVeque-type, reverses at T/2), and a compressible (non-divergence-free)
   field to exercise density vs scalar behaviour.
-- **Lie derivative operator.** `F(alpha) = -L_X alpha` as a DecLib
-  `NonlinearOperator`, using the composed Cartan form d i_X + i_X d that
-  DecLib provides (no new Lie derivative in DecLib):
-  - centered (bilinear): `declib::lie_derivative(X, space, scheme)`;
-  - upwind and WENO: `declib::lie_derivative` rejects non-bilinear schemes,
-    so apply the same composition from DecLib's `InteriorProduct` and
-    `ExteriorDerivative` (dropping d i_X for k = 0 and i_X d for k = n), with
-    the Jacobian composed the same way from `InteriorProduct::linearization`
-    for implicit solves.
+- **Lie derivative operator.** Use DecLib's composed Cartan form
+  d i_X + i_X d: `declib::LieDerivative`, a `NonlinearOperator` for every
+  reconstruction (centered, upwind, WENO3, WENO5), whose `jacobian` gives
+  the linearization for implicit solves. `declib::lie_derivative` (a linear
+  operator, centered and upwind only) can be used where a linear operator is
+  wanted. The right-hand side is F(alpha) = -L_X alpha.
 - **Initial conditions.** A registry of smooth and non-smooth initial forms
   given as callables for `FormSpace::from_function`: Gaussian bump, cosine
   bells, sine waves, slotted cylinder / step (for overshoot testing), and

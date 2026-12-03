@@ -68,12 +68,11 @@ PETSc, Kokkos and MPI where DecLib found them.
 
 ## Design rules
 
-- **Lie derivative.** Use DecLib's composed Cartan form d i_X + i_X d.
-  For the centered (bilinear) scheme call `declib::lie_derivative`. For
-  upwind and WENO, which `declib::lie_derivative` rejects, compose the same
-  thing from DecLib's `InteriorProduct` and `ExteriorDerivative`, with
-  Jacobians from `InteriorProduct::linearization`. Drop d i_X for 0-forms and
-  i_X d for n-forms. Do not write a separate Lie derivative.
+- **Lie derivative.** Use DecLib's composed Cartan form d i_X + i_X d:
+  `declib::LieDerivative` (a `NonlinearOperator`, every reconstruction,
+  with `jacobian` for implicit solves), or `declib::lie_derivative` where a
+  linear operator is wanted (centered and upwind only). Do not write a
+  separate Lie derivative.
 - **Velocity representations.** Exactly two: a twisted (n−1)-form (flux) and
   a straight tangent-bundle 0-form (components). Build both with DecLib's
   `FormSpace::from_vector_field` (`FieldKind::NMinusOneForm` and
