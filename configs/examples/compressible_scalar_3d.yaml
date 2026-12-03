@@ -1,0 +1,9 @@
+# A 0-form in a compressible 3D flow along x, run to its return time 1/sqrt(1 - eps^2).
+name: compressible_scalar_3d
+mesh: {dim: 3, cells: [16, 16, 16]}
+form: {degree: 0, orientation: straight}
+velocity: {field: compressible, representation: vector, params: {epsilon: 0.5}}
+initial_condition: {profile: gaussian, params: {width: 0.15}}
+discretization: {reconstruction: upwind}
+time: {method: ssprk22, cfl: 0.5, final_time: 1.1547005383792515}
+output: {directory: runs/compressible_scalar_3d, diagnostics_every: 10}

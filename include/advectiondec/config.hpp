@@ -1,0 +1,108 @@
+/**
+ * @file config.hpp
+ * @brief The run configuration and its YAML reader.
+ *
+ * One Config describes one simulation. The Python workflow tools own the
+ * schema and validate configs before a run; this reader mirrors that schema
+ * and rejects unknown keys, so the two cannot drift silently.
+ */
+#pragma once
+
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <petscsys.h>
+
+#include <declib/core/types.hpp>
+
+namespace advectiondec {
+
+using declib::Real;
+
+/// @brief Named numeric parameters of a velocity field or initial condition; scalars are lists of length 1.
+using Params = std::map<std::string, std::vector<Real>>;
+
+/// @brief A config that cannot be read or does not validate.
+class ConfigError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+/// @brief The grid: a periodic box \f$[o, o + L]\f$ with uniform cells.
+struct MeshConfig {
+    int dim = 1;                                  ///< Dimension, 1 to 3.
+    std::vector<PetscInt> cells;                  ///< Cells per axis (one entry per axis).
+    std::vector<Real> lengths;                    ///< Domain extent per axis; default 1.
+    std::vector<Real> origin;                     ///< Low corner; default 0.
+    std::string mapping = "straight_on_primal";   ///< `straight_on_primal` or `twisted_on_primal`.
+};
+
+/// @brief The advected form: a scalar k-form.
+struct FormConfig {
+    int degree = 0;                       ///< k, from 0 to dim.
+    std::string orientation = "straight"; ///< `straight` or `twisted`.
+};
+
+/// @brief The advecting velocity field.
+struct VelocityConfig {
+    std::string field = "constant";      ///< Name in the velocity registry, see make_velocity().
+    std::string representation = "flux"; ///< `flux` (twisted (n-1)-form) or `vector` (straight tangent 0-form).
+    Params params;                       ///< Field parameters.
+};
+
+/// @brief The initial k-form \f$\alpha_0 = f(x) \sum_I c_I\, dx^I\f$.
+struct InitialConditionConfig {
+    std::string profile = "sine"; ///< Name of the scalar profile f, see make_profile().
+    Params params;                ///< Profile parameters.
+    std::vector<Real> components; ///< Coefficients \f$c_I\f$, one per basis k-form; default all 1.
+};
+
+/// @brief The interior product scheme.
+struct DiscretizationConfig {
+    std::string reconstruction = "weno5"; ///< `centered`, `upwind`, `weno3` or `weno5`.
+    Real weno_epsilon = 1;                ///< WENO epsilon coefficient.
+    int velocity_order = 2;               ///< Velocity interpolation order: 2, 4 or 6.
+};
+
+/// @brief Time integration.
+struct TimeConfig {
+    std::string method = "ssprk33"; ///< Name in the stepper registry, see make_stepper().
+    Real cfl = 0.5;                 ///< CFL number; used when dt is not set.
+    Real dt = 0;                    ///< Fixed step; 0 means derive it from cfl.
+    Real final_time = 1;            ///< End time; rounded to a whole number of steps.
+};
+
+/// @brief What a run writes.
+struct OutputConfig {
+    std::string directory = "output"; ///< Run directory.
+    int diagnostics_every = 1;        ///< Steps between diagnostics rows (the last step is always written).
+    int snapshots_every = 0;          ///< Steps between snapshots; 0 writes only the first and last.
+    bool write_exact = true;          ///< Also write the exact solution in snapshots, when it is known.
+};
+
+/// @brief A complete run configuration.
+struct Config {
+    std::string name = "run"; ///< Run name.
+    MeshConfig mesh;
+    FormConfig form;
+    VelocityConfig velocity;
+    InitialConditionConfig initial_condition;
+    DiscretizationConfig discretization;
+    TimeConfig time;
+    OutputConfig output;
+};
+
+/// @brief Read and validate a config from a YAML file.
+/// @throws ConfigError on unknown keys, missing or invalid values.
+[[nodiscard]] Config load_config(const std::string& path);
+
+/// @brief Read and validate a config from YAML text.
+/// @throws ConfigError on unknown keys, missing or invalid values.
+[[nodiscard]] Config parse_config(const std::string& yaml);
+
+/// @brief The config with every default filled in, as YAML; parse_config() reads it back unchanged.
+[[nodiscard]] std::string to_yaml(const Config& config);
+
+} // namespace advectiondec

@@ -1,0 +1,9 @@
+# A smooth 0-form translated once around the periodic unit interval.
+name: translate_1d
+mesh: {dim: 1, cells: [64]}
+form: {degree: 0, orientation: straight}
+velocity: {field: constant, representation: flux, params: {velocity: [1.0]}}
+initial_condition: {profile: sine}
+discretization: {reconstruction: weno5}
+time: {method: ssprk33, cfl: 0.5, final_time: 1.0}
+output: {directory: runs/translate_1d, diagnostics_every: 8}
