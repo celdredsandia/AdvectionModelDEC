@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    env:
+      OMP_NUM_THREADS: "1"
+      OMP_PROC_BIND: "false"
+      PKG_CONFIG_PATH: /opt/petsc/lib/pkgconfig
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out DecLib
+        uses: actions/checkout@v4
+        with:
+          repository: celdredsandia/DecLib
+          path: declib
+
+      - name: Install PETSc (prebuilt cache with Kokkos and HDF5) and system packages
+        run: |
+          sudo declib/tools/cloud-setup.sh
+          sudo apt-get install -y --no-install-recommends libyaml-cpp-dev
+
+      - name: Build and install DecLib
+        run: |
+          cmake -S declib -B declib/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx \
+            -DDECLIB_BUILD_TESTS=OFF -DDECLIB_BUILD_EXAMPLES=OFF
+          cmake --build declib/build -j
+          sudo cmake --install declib/build --prefix /opt/declib
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx \
+            -DCMAKE_PREFIX_PATH=/opt/declib -DADVECTIONDEC_MPIEXEC_PREFLAGS=--oversubscribe
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Test (C++ and example runs)
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Convergence rates
+        if: always()
+        run: grep -h " rate " build/Testing/Temporary/LastTest.log | sort -u || true
+
+      - name: Test (Python workflow tools)
+        run: |
+          /opt/venv/bin/pip install -e "python[test]"
+          /opt/venv/bin/python -m pytest python/tests

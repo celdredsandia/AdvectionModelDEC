@@ -29,17 +29,15 @@ declib::Form unit_cochain(const declib::FormSpace& space, int dim)
         kind);
 }
 
-// |sigma*| / |sigma| per cell: the diagonal Hodge star's weights. A dual
-// cell is stored on the stratum of the primal cell it crosses, so the dual
-// space has the same layout as the space.
-declib::Form hodge_weights(const Problem& p, const declib::Form& abs_measure)
+// |sigma*| per cell. A dual cell is stored on the stratum of the primal cell
+// it crosses, so the dual space has the same layout as the space.
+declib::Form dual_measures(const Problem& p)
 {
     const auto dual = p.space->dual_space();
     if (dual->global_size() != p.space->global_size() || dual->local_size() != p.space->local_size())
         throw std::logic_error("diagnostics: dual space layout differs from the space");
     declib::Form w = unit_cochain(*dual, p.dim);
     PetscCallAbort(PETSC_COMM_WORLD, VecAbs(w.global_vec()));
-    PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseDivide(w.global_vec(), w.global_vec(), abs_measure.global_vec()));
     return w; // in the dual space; same layout
 }
 
@@ -68,11 +66,12 @@ Real dot(const declib::Form& a, const declib::Form& b)
 
 Diagnostics::Diagnostics(const Problem& problem, const declib::Form& initial)
     : problem_(problem), measure_(unit_cochain(*problem.space, problem.dim)), abs_measure_(abs_of(measure_)),
-      sign_(sign_of(measure_, abs_measure_)), weight_(problem.space->zeros())
+      sign_(sign_of(measure_, abs_measure_)), dual_measure_(problem.space->zeros()), weight_(problem.space->zeros())
 {
     {
-        const declib::Form w = hodge_weights(problem, abs_measure_);
-        PetscCallAbort(PETSC_COMM_WORLD, VecCopy(w.global_vec(), weight_.global_vec()));
+        const declib::Form w = dual_measures(problem);
+        ADV_PETSC(VecCopy(w.global_vec(), dual_measure_.global_vec()));
+        ADV_PETSC(VecPointwiseDivide(weight_.global_vec(), dual_measure_.global_vec(), abs_measure_.global_vec()));
     }
     const int k = problem.config.form.degree;
     top_degree_ = k == problem.dim;
@@ -118,8 +117,9 @@ DiagnosticsRow Diagnostics::compute(const declib::Form& u, int step, Real t, Rea
         e.axpy(-1, *ex);
         Real n1, ninf;
         declib::Form we = e.copy();
-        ADV_PETSC(VecPointwiseMult(we.global_vec(), e.global_vec(), weight_.global_vec()));
+        ADV_PETSC(VecPointwiseMult(we.global_vec(), e.global_vec(), dual_measure_.global_vec()));
         ADV_PETSC(VecNorm(we.global_vec(), NORM_1, &n1));
+        ADV_PETSC(VecPointwiseMult(we.global_vec(), e.global_vec(), weight_.global_vec()));
         declib::Form de = e.copy();
         ADV_PETSC(VecPointwiseDivide(de.global_vec(), e.global_vec(), abs_measure_.global_vec()));
         ADV_PETSC(VecNorm(de.global_vec(), NORM_INFINITY, &ninf));

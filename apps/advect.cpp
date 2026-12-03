@@ -17,14 +17,19 @@
 
 int main(int argc, char** argv)
 {
+    // Take our own arguments out of argv so that PETSc sees only its options.
     std::string config_path, output;
+    int kept = 1;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--output") && i + 1 < argc) output = argv[++i];
-        else if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
+        else if (!std::strcmp(argv[i], "--help")) {
             std::printf("usage: advect config.yaml [--output DIR] [PETSc options]\n");
             return 0;
         } else if (config_path.empty() && argv[i][0] != '-') config_path = argv[i];
+        else argv[kept++] = argv[i];
     }
+    argc = kept;
+    argv[argc] = nullptr;
     if (config_path.empty()) {
         std::fprintf(stderr, "usage: advect config.yaml [--output DIR] [PETSc options]\n");
         return 2;

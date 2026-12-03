@@ -196,3 +196,32 @@ TEST(Solver, StepsLandOnTheFinalTime)
     EXPECT_DOUBLE_EQ(r.dt, 0.025);
     EXPECT_DOUBLE_EQ(r.last.time, 0.1);
 }
+
+TEST(Solver, SolidBodyRotationConverges)
+{
+    // One revolution of a Gaussian that stays well inside the box (the
+    // rotation field is not periodic, so the solution must vanish near the
+    // edges): a straight 0-form and a twisted 2-form, both velocity
+    // representations, every reconstruction. The Gaussian spans only 2 to 4
+    // cells on these grids, so the rates are pre-asymptotic; the test checks
+    // that the errors fall at roughly the rates seen there.
+    const std::pair<const char*, Real> schemes[] = {
+        {"upwind", 0.1}, {"centered", 0.75}, {"weno3", 0.65}, {"weno5", 2.0}};
+    for (const auto& [k, o] : {std::pair{0, "straight"}, std::pair{2, "twisted"}})
+        for (const char* rep : {"flux", "vector"})
+            for (const auto& [recon, want] : schemes) {
+                Config c = base(2, 24);
+                c.velocity.field = "solid_body";
+                c.velocity.params.clear();
+                c.form.degree = k;
+                c.form.orientation = o;
+                c.velocity.representation = rep;
+                c.initial_condition.profile = "gaussian";
+                c.initial_condition.params = {{"center", {0.5, 0.7}}, {"width", {0.08}}};
+                c.discretization.reconstruction = recon;
+                c.time.final_time = 1;
+                const Real r = rate(c, 24);
+                report(c, r);
+                EXPECT_GT(r, want) << describe(c);
+            }
+}

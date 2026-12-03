@@ -10,8 +10,11 @@
  *   `step` and `time`, holding `solution/<stratum>` and, when known and asked
  *   for, `exact/<stratum>`. Each stratum dataset holds the cochain values on
  *   one DMStag stratum as a structured array in natural (rank-independent)
- *   order, indexed by element; `<stratum>` is `pt` for vertices or the axes the
- *   primal cell spans (`x`, `y`, `xy`, ...). A dual cell is stored on the
+ *   order, indexed by element with the last axis fastest (HDF5 shape
+ *   (Nz, Ny, Nx)); on these periodic grids an axis that the stratum's
+ *   location is offset along carries one trailing padding entry (zero), so
+ *   readers keep the first `cells[a]` entries per axis. `<stratum>` is
+ *   `pt` for vertices or the axes the primal cell spans (`x`, `y`, `xy`, ...). A dual cell is stored on the
  *   stratum of the primal cell it crosses, so in both cases the value sits at
  *   the centre of the primal cell of that stratum.
  */

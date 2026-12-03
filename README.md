@@ -1,2 +1,125 @@
 # AdvectionModelDEC
-Solves the advection equation for arbitrary scalar and bundle-valued differential forms using DecLib.
+
+Solves the advection equation
+
+    ∂α/∂t + L_X α = 0
+
+for straight and twisted k-forms α on periodic structured grids in 1D, 2D
+and 3D, with discrete exterior calculus from
+[DecLib++](https://github.com/celdredsandia/DecLib). The solver is a C++
+library and an executable, `advect`, that runs one simulation from one YAML
+config. A Python package, `advectiondec_tools`, reads the run directories it
+writes.
+
+## Status
+
+- **Forms:** scalar k-forms of every degree 0 ≤ k ≤ n, straight or twisted,
+  with either orientation hosted on the primal grid (`straight_on_primal`
+  or `twisted_on_primal`), on uniform periodic `DMStag` grids.
+- **Velocity:** a twisted (n−1)-form (the flux i_X vol) or a straight
+  vector-valued 0-form (the components X^b), built with DecLib's
+  `FormSpace::from_vector_field`. Analytic fields: `constant`,
+  `solid_body` (2D, 3D), `deformation` (LeVeque's reversing swirl, 2D, 3D;
+  time-dependent) and `compressible` (a periodic flow along one axis with
+  non-zero divergence).
+- **Lie derivative:** DecLib's `declib::LieDerivative` (Cartan's formula
+  d i_X + i_X d with the extrusion interior product) for the centered,
+  upwind, WENO3 and WENO5 reconstructions, with velocity interpolation of
+  order 2, 4 or 6.
+- **Initial conditions:** α₀ = f(x) Σ c_I dx^I with profiles `sine`,
+  `gaussian`, `cosine_bell` and `box`.
+- **Exact solutions:** α(t) = ψ_t^* α₀ with ψ_t the inverse flow map, for
+  every degree, wherever the flow map is known (always for `constant` and
+  `solid_body`; at multiples of the period for `deformation` and
+  `compressible`).
+- **Time stepping:** our own explicit Runge–Kutta methods in Shu–Osher
+  form: `forward_euler`, `ssprk22`, `ssprk33`. The step comes from a CFL
+  number or is fixed, and lands exactly on the final time.
+- **Diagnostics,** every N steps: errors in L1, L2 and L∞ against the exact
+  solution, the energy norm, the mass of n-forms, and for scalars and
+  densities the min, max, undershoot and overshoot.
+- **Output:** `config.yaml` (resolved), `diagnostics.csv`, and
+  `snapshots.h5` written with PETSc's HDF5 viewer, independent of the number
+  of MPI ranks.
+
+Measured L2 convergence rates at fixed CFL with SSPRK(3,3) (from the
+tests): upwind 0.94, centered 2.0, WENO5 3.7 (time-limited) in 1D;
+centered 2.0 for every degree and orientation in 2D; WENO5 4.6 to 4.7 in 2D
+at CFL 0.2. Top-degree forms conserve mass to round-off in compressible and
+time-dependent flows.
+
+[`TODO.md`](TODO.md) lists what remains: more SSPRK methods and implicit
+time stepping, YAML sweeps and batch runs, convergence studies and
+plotting, and bundle-valued forms.
+
+## Building
+
+Needs a C++20 compiler, CMake 3.24+, MPI, PETSc 3.22 or later configured
+with Kokkos and HDF5, DecLib++ installed with its CMake package, yaml-cpp
+and GoogleTest. In a fresh Ubuntu 24.04 container DecLib's setup script
+installs a prebuilt PETSc with Kokkos and HDF5 into `/opt/petsc`:
+
+```bash
+git clone https://github.com/celdredsandia/DecLib.git
+sudo DecLib/tools/cloud-setup.sh
+sudo apt-get install libyaml-cpp-dev
+export PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig
+cmake -S DecLib -B DecLib/build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx \
+      -DDECLIB_BUILD_TESTS=OFF -DDECLIB_BUILD_EXAMPLES=OFF
+cmake --build DecLib/build -j && sudo cmake --install DecLib/build --prefix /opt/declib
+
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH=/opt/declib
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+The Python tools: `pip install -e "python[test]"` and
+`python -m pytest python/tests`.
+
+## Running
+
+```bash
+./build/advect configs/examples/rotate_density_2d.yaml
+mpiexec -n 4 ./build/advect configs/examples/rotate_density_2d.yaml --output runs/rot
+```
+
+PETSc options can follow the config path. A config:
+
+```yaml
+name: rotate_density_2d
+mesh: {dim: 2, cells: [48, 48], lengths: [1, 1], mapping: straight_on_primal}
+form: {degree: 2, orientation: twisted}
+velocity: {field: solid_body, representation: vector, params: {omega: 6.283185307179586}}
+initial_condition: {profile: cosine_bell, params: {center: [0.5, 0.75], radius: 0.15}}
+discretization: {reconstruction: weno5, weno_epsilon: 1, velocity_order: 2}
+time: {method: ssprk33, cfl: 0.4, final_time: 1.0}
+output: {directory: runs/rotate_density_2d, diagnostics_every: 10, snapshots_every: 50}
+```
+
+Unknown keys and parameters are errors. The fields, profiles and their
+parameters are documented in `include/advectiondec/fields.hpp`, the keys in
+`include/advectiondec/config.hpp`, and the output layout in
+`include/advectiondec/output.hpp`. Reading a run in Python:
+
+```python
+from advectiondec_tools import Run
+
+run = Run("runs/rotate_density_2d")
+d = run.diagnostics            # dict of arrays: time, l2_error, mass, overshoot, ...
+times = run.snapshot_times()
+alpha = run.snapshot(len(times) - 1)       # last snapshot: cochain values per stratum, e.g. alpha["xy"]
+```
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `include/advectiondec/`, `src/` | The solver library |
+| `apps/advect.cpp` | The `advect` executable |
+| `tests/` | GoogleTest suite (run on 1 and 2 MPI ranks) and the example runs |
+| `configs/examples/` | Example configs |
+| `python/` | `advectiondec_tools` and its tests |
+| `TODO.md` | The plan and what remains |
+| `AGENTS.md` | Guidance for coding agents |

@@ -28,7 +28,14 @@ public:
         return it->second;
     }
 
-    Real scalar(const std::string& key, Real fallback) { return vector(key, {fallback})[0]; }
+    Real scalar(const std::string& key, Real fallback)
+    {
+        used_.insert(key);
+        const auto it = p_.find(key);
+        if (it == p_.end()) return fallback;
+        if (it->second.size() != 1) throw ConfigError(where_ + "." + key + ": needs 1 value");
+        return it->second.front();
+    }
 
     void finish() const
     {
@@ -401,7 +408,7 @@ std::vector<std::vector<int>> index_sets(int n, int k)
             if (mask >> a & 1u) I.push_back(a);
         out.push_back(I);
     }
-    std::sort(out.begin(), out.end());
+    // For n <= 3, increasing masks give the index sets in lexicographic order.
     return out;
 }
 

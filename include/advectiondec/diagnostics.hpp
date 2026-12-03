@@ -5,10 +5,10 @@
  * A k-cochain value \f$\alpha_\sigma\f$ is an integral over the cell
  * \f$\sigma\f$; its density is \f$\alpha_\sigma / |\sigma|\f$ (with the
  * cell's orientation sign, so a scalar's density is its point value).
- * Norms weight densities by dual cell measures, as the diagonal Hodge star
- * does, so they approximate the continuous \f$L^p\f$ norms of the form's
- * components for every degree:
- * \f$\|e\|_1 = \sum |e_\sigma|\, |\sigma^*| / |\sigma|\f$,
+ * Norms give each density the volume \f$|\sigma|\,|\sigma^*|\f$ of the cell
+ * and its dual (as the diagonal Hodge star does), so they approximate the
+ * continuous \f$L^p\f$ norms of the form's components for every degree:
+ * \f$\|e\|_1 = \sum |e_\sigma|\, |\sigma^*|\f$,
  * \f$\|e\|_2^2 = \sum e_\sigma^2\, |\sigma^*| / |\sigma|\f$ and
  * \f$\|e\|_\infty = \max |e_\sigma| / |\sigma|\f$.
  */
@@ -72,7 +72,8 @@ private:
     declib::Form measure_; // signed cell measures
     declib::Form abs_measure_;
     declib::Form sign_;
-    declib::Form weight_; // |sigma*| / |sigma|
+    declib::Form dual_measure_; // |sigma*|
+    declib::Form weight_;       // |sigma*| / |sigma|
     bool bounded_;     // scalars and densities
     bool top_degree_;
     Real min0_ = 0, max0_ = 0;
