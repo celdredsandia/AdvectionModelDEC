@@ -41,19 +41,26 @@ file in the same pull request that finishes, starts or discovers an item.
   `libyaml-cpp-dev`). The
   Python side owns the schema definition and validates configs before a
   run; the C++ side rejects unknown keys so the two cannot drift silently.
-- **Outputs.** One directory per run: the resolved config (YAML), a metrics
-  time series (CSV), and solution snapshots; plotting derives coordinates
-  and cell measures from the config's mesh. Fields are written as HDF5 through
-  PETSc's HDF5 viewer (`PetscViewerHDF5`) and read in Python with h5py, so
+- **Outputs.** One directory per run: the resolved config (YAML) and one
+  HDF5 file, `run.h5`, written with DecLib's `CheckpointFile`: the mesh,
+  the solution, exact solution and velocity as time series of forms, and
+  the diagnostics time series in a `/diagnostics` group. No CSV anywhere:
+  sweep summaries and convergence tables are HDF5 too. C++ reloads meshes
+  and forms with `CheckpointFile::load_manifold()` / `load()` (on any
+  number of ranks), Python reads the same files with h5py, and
+  `CheckpointFile::write_xdmf()` makes them readable by ParaView and VisIt.
   PETSc must be built with HDF5 (`--download-hdf5`).
 
 ## Milestone 1: Core solver
 
 Done: DecLib packaging (celdredsandia/DecLib#13), the CMake package, the
 `advect` driver, velocity fields, initial conditions, exact solutions,
-the Lie derivative right-hand side, diagnostics and HDF5/CSV output, with
+the Lie derivative right-hand side, diagnostics and `CheckpointFile` output (`run.h5`), with
 tests (see `README.md`). Follow-ups found on the way:
 
+- **Restart.** `run.h5` already holds everything a restart needs: open it
+  with `FileMode::Append`, load the last `solution` step, `truncate()` the
+  series if restarting earlier, and continue. Add `advect --restart DIR`.
 - **Rotation on a periodic box.** The solid-body field is not periodic, so a
   solution has to stay inside the inscribed ball. A non-periodic grid with
   inflow data, or a periodic rotation-like field, would lift that.
@@ -105,8 +112,10 @@ energy of the split form to round-off.
 - **Batch runner** (Python). `advect-runs run runs/` launches the `advect`
   executable for every config, serially or
   with a process pool, optionally each under `mpiexec -n N`; skips runs
-  whose outputs are complete; collects a summary table (CSV) of final
-  errors and diagnostics across the sweep.
+  whose outputs are complete (a closed `run.h5` with the final time);
+  collects a summary of final errors and diagnostics across the sweep into
+  `summary.h5` (one dataset per diagnostic, one entry per run, plus the
+  swept parameters as string and number datasets), read back as a table.
 - **Diagnostics** are done in C++ (errors in L1, L2, L∞; mass of n-forms;
   energy norm; min, max, undershoot and overshoot of scalars and densities).
   The summary table above collects their final values.
@@ -121,10 +130,18 @@ table is written.
   `advect-runs converge`)
   runs a base config on a sequence of grids at fixed CFL (or fixed dt, for
   spatial-only studies, or fixed grid for temporal studies), and computes
-  observed orders between successive levels in every norm. Output: a CSV
-  table and a log–log plot with reference slopes. Convergence studies can
+  observed orders between successive levels in every norm. Each level is
+  an ordinary run directory; the study writes `convergence.h5` (cells, dt,
+  errors in every norm and the observed orders, one entry per level, and
+  the paths of the level runs) and a log–log plot with reference slopes.
+  Where the exact solution is unknown at the final time, the error is
+  taken against the finest level, reloaded from its `run.h5` with
+  `CheckpointFile` and restricted to the coarser grids in C++. Convergence studies can
   themselves be swept (e.g. one study per reconstruction).
-- **Solution plotting** (Python, from the output files).
+- **Solution plotting** (Python, from `run.h5`; for 3D and for 1- and
+  2-form proxies, reconstruct proxies in C++ with DecLib's
+  `ProxyReconstruction` and save them to the run file so `run.xdmf` and
+  the Python plots both see them).
   - 1D (matplotlib): the cochain as a piecewise-constant (cell densities)
     or nodal curve, against the exact solution.
   - 2D (matplotlib): 0-forms and 2-forms as `pcolormesh` of point values /

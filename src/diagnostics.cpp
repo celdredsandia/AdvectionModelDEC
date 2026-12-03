@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
-#include <sstream>
 #include <stdexcept>
 
 #include <declib/forms/form_space.hpp>
@@ -150,32 +148,6 @@ DiagnosticsRow Diagnostics::compute(const declib::Form& u, int step, Real t, Rea
         }
     }
     return r;
-}
-
-std::string Diagnostics::csv_header()
-{
-    return "step,time,dt,l1_error,l2_error,linf_error,l2_norm,mass,min,max,undershoot,overshoot";
-}
-
-std::string Diagnostics::csv_row(const DiagnosticsRow& r)
-{
-    std::ostringstream s;
-    s << std::setprecision(16);
-    auto opt = [&](const std::optional<Real>& v) {
-        s << ',';
-        if (v) s << *v;
-    };
-    s << r.step << ',' << r.time << ',' << r.dt;
-    opt(r.l1_error);
-    opt(r.l2_error);
-    opt(r.linf_error);
-    s << ',' << r.l2_norm;
-    opt(r.mass);
-    opt(r.min);
-    opt(r.max);
-    opt(r.undershoot);
-    opt(r.overshoot);
-    return s.str();
 }
 
 } // namespace advectiondec

@@ -38,9 +38,11 @@ writes.
 - **Diagnostics,** every N steps: errors in L1, L2 and L∞ against the exact
   solution, the energy norm, the mass of n-forms, and for scalars and
   densities the min, max, undershoot and overshoot.
-- **Output:** `config.yaml` (resolved), `diagnostics.csv`, and
-  `snapshots.h5` written with PETSc's HDF5 viewer, independent of the number
-  of MPI ranks.
+- **Output:** `config.yaml` (resolved) and `run.h5`, a DecLib
+  `CheckpointFile` with the mesh, the solution, exact solution and velocity
+  as time series of forms, and the diagnostics; plus `run.xdmf` for
+  ParaView and VisIt in 2D and 3D. The files do not depend on the number of
+  MPI ranks, and C++ reloads them with `declib::CheckpointFile`.
 
 Measured L2 convergence rates at fixed CFL with SSPRK(3,3) (from the
 tests): upwind 0.94, centered 2.0, WENO5 3.7 (time-limited) in 1D;
@@ -76,7 +78,9 @@ ctest --test-dir build --output-on-failure
 ```
 
 The Python tools: `pip install -e "python[test]"` and
-`python -m pytest python/tests`.
+`python -m pytest python/tests`; with
+`ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs` the tests also read the
+example runs that `ctest` wrote.
 
 ## Running
 
@@ -107,9 +111,19 @@ parameters are documented in `include/advectiondec/fields.hpp`, the keys in
 from advectiondec_tools import Run
 
 run = Run("runs/rotate_density_2d")
-d = run.diagnostics            # dict of arrays: time, l2_error, mass, overshoot, ...
-times = run.snapshot_times()
-alpha = run.snapshot(len(times) - 1)       # last snapshot: cochain values per stratum, e.g. alpha["xy"]
+d = run.diagnostics              # dict of arrays: time, l2_error, mass, overshoot, ...
+times = run.snapshot_times()     # times of the "solution" series
+alpha = run.snapshot(-1)         # last snapshot: cochain values per stratum, e.g. alpha["face_xy"]
+exact = run.snapshot(-1, "exact")
+```
+
+and in C++, on any number of ranks:
+
+```cpp
+auto file = declib::CheckpointFile::open(PETSC_COMM_WORLD, "runs/rotate_density_2d/run.h5",
+                                         declib::FileMode::Read);
+auto M = file->load_manifold("mesh");
+declib::Form alpha = file->load(M->space(2, declib::Orientation::Twisted), "solution");  // last step
 ```
 
 ## Layout

@@ -59,12 +59,6 @@ public:
     /// @brief The exact solution at @p t projected into the space, if it is known.
     [[nodiscard]] std::optional<declib::Form> exact(Real t) const;
 
-    /// @brief CSV header line (without newline).
-    [[nodiscard]] static std::string csv_header();
-
-    /// @brief CSV line (without newline); unknown values are empty fields.
-    [[nodiscard]] static std::string csv_row(const DiagnosticsRow& row);
-
 private:
     [[nodiscard]] declib::Form density(const declib::Form& u) const;
 

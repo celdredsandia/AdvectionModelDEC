@@ -1,75 +1,80 @@
 #include "advectiondec/output.hpp"
 
-#include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <limits>
 
-#include <declib/forms/form_space.hpp>
-#include <petscdmstag.h>
 #include <petscviewerhdf5.h>
 
 #define ADV_PETSC(call) PetscCallAbort(comm_, (call))
 
 namespace advectiondec {
 
+const std::vector<std::string>& diagnostics_columns()
+{
+    static const std::vector<std::string> names{"step",    "time", "dt",  "l1_error",   "l2_error",  "linf_error",
+                                                "l2_norm", "mass", "min", "max", "undershoot", "overshoot"};
+    return names;
+}
+
 RunWriter::RunWriter(const Problem& problem) : problem_(problem)
 {
     ADV_PETSC(PetscObjectGetComm(reinterpret_cast<PetscObject>(problem.space->dm()), &comm_));
     MPI_Comm_rank(comm_, &rank_);
     const std::filesystem::path dir(problem.config.output.directory);
+    dir_ = dir.string();
     if (rank_ == 0) {
         std::filesystem::create_directories(dir);
         std::ofstream(dir / "config.yaml") << to_yaml(problem.config);
-        csv_.open(dir / "diagnostics.csv");
-        csv_ << Diagnostics::csv_header() << "\n";
     }
     MPI_Barrier(comm_);
-    const std::string h5 = (dir / "snapshots.h5").string();
-    ADV_PETSC(PetscViewerHDF5Open(comm_, h5.c_str(), FILE_MODE_WRITE, &h5_));
-    const PetscInt dim = problem.dim, degree = problem.config.form.degree;
-    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5_, "/", "dim", PETSC_INT, &dim));
-    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5_, "/", "degree", PETSC_INT, &degree));
-    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5_, "/", "orientation", PETSC_STRING,
-                                            problem.config.form.orientation.c_str()));
-    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5_, "/", "mapping", PETSC_STRING, problem.config.mesh.mapping.c_str()));
+    file_ = declib::CheckpointFile::open(comm_, (dir / "run.h5").string(), declib::FileMode::Write);
+    file_->save(*problem.manifold, "mesh");
+    if (problem.velocity->steady()) file_->save(problem.velocity_form(0), "velocity");
+    ADV_PETSC(VecCreateMPI(comm_, rank_ == 0 ? 1 : 0, 1, &cell_));
 }
 
 RunWriter::~RunWriter()
 {
-    if (h5_) PetscViewerDestroy(&h5_);
+    if (cell_) VecDestroy(&cell_);
+    if (file_ && file_->is_open()) file_->close();
 }
 
 void RunWriter::diagnostics(const DiagnosticsRow& row)
 {
-    if (rank_ == 0) csv_ << Diagnostics::csv_row(row) << "\n" << std::flush;
-}
-
-void RunWriter::write_strata(const declib::Form& f, const std::string& group)
-{
-    DM dm = f.space().dm();
-    Vec v = f.global_vec();
-    ADV_PETSC(PetscViewerHDF5PushGroup(h5_, group.c_str()));
-    for (const auto& s : problem_.strata) {
-        DM da;
-        Vec dav;
-        ADV_PETSC(DMStagVecSplitToDMDA(dm, v, s.location, 0, &da, &dav));
-        ADV_PETSC(PetscObjectSetName(reinterpret_cast<PetscObject>(dav), s.label.c_str()));
-        ADV_PETSC(VecView(dav, h5_));
-        ADV_PETSC(VecDestroy(&dav));
-        ADV_PETSC(DMDestroy(&da));
+    const Real nan = std::numeric_limits<Real>::quiet_NaN();
+    auto v = [&](const std::optional<Real>& x) { return x ? *x : nan; };
+    const Real values[] = {Real(row.step), row.time,    row.dt,       v(row.l1_error), v(row.l2_error),
+                           v(row.linf_error), row.l2_norm, v(row.mass), v(row.min),     v(row.max),
+                           v(row.undershoot), v(row.overshoot)};
+    const auto& names = diagnostics_columns();
+    PetscViewer h5 = file_->viewer();
+    ADV_PETSC(PetscViewerHDF5PushGroup(h5, "/diagnostics"));
+    ADV_PETSC(PetscViewerHDF5PushTimestepping(h5));
+    ADV_PETSC(PetscViewerHDF5SetTimestep(h5, rows_));
+    for (std::size_t c = 0; c < names.size(); ++c) {
+        if (rank_ == 0) ADV_PETSC(VecSetValue(cell_, 0, values[c], INSERT_VALUES));
+        ADV_PETSC(VecAssemblyBegin(cell_));
+        ADV_PETSC(VecAssemblyEnd(cell_));
+        ADV_PETSC(PetscObjectSetName(reinterpret_cast<PetscObject>(cell_), names[c].c_str()));
+        ADV_PETSC(VecView(cell_, h5));
     }
-    ADV_PETSC(PetscViewerHDF5PopGroup(h5_));
+    ADV_PETSC(PetscViewerHDF5PopTimestepping(h5));
+    ADV_PETSC(PetscViewerHDF5PopGroup(h5));
+    ++rows_;
 }
 
-void RunWriter::snapshot(int index, int step, Real t, const declib::Form& u, const declib::Form* exact)
+void RunWriter::snapshot(Real t, const declib::Form& u, const declib::Form* exact)
 {
-    char name[64];
-    std::snprintf(name, sizeof name, "/snapshots/%06d", index);
-    const std::string group(name);
-    write_strata(u, group + "/solution");
-    if (exact) write_strata(*exact, group + "/exact");
-    const PetscInt st = step;
-    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5_, group.c_str(), "step", PETSC_INT, &st));
-    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5_, group.c_str(), "time", PETSC_REAL, &t));
+    file_->save(u, "solution", t);
+    if (exact) file_->save(*exact, "exact", t);
+    if (!problem_.velocity->steady()) file_->save(problem_.velocity_form(t), "velocity", t);
+}
+
+void RunWriter::finish()
+{
+    if (problem_.dim >= 2) file_->write_xdmf((std::filesystem::path(dir_) / "run.xdmf").string());
+    file_->close();
 }
 
 } // namespace advectiondec

@@ -3,8 +3,8 @@
 //     advect config.yaml [--output DIR] [PETSc options]
 //     mpiexec -n 4 advect config.yaml
 //
-// Writes config.yaml, diagnostics.csv and snapshots.h5 into the run
-// directory (output.directory in the config, or DIR).
+// Writes config.yaml, run.h5 (a DecLib CheckpointFile) and, in 2D and 3D,
+// run.xdmf into the run directory (output.directory in the config, or DIR).
 #include <cstdio>
 #include <cstring>
 #include <exception>

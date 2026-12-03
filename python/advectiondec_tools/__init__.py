@@ -5,7 +5,7 @@ writes a run directory. This package works only with those files; it does not
 import the solver.
 """
 
-from advectiondec_tools.io import Run, read_config, read_diagnostics
+from advectiondec_tools.io import Run, form_times, read_config, read_diagnostics, read_form, read_mesh
 
-__all__ = ["Run", "read_config", "read_diagnostics"]
+__all__ = ["Run", "form_times", "read_config", "read_diagnostics", "read_form", "read_mesh"]
 __version__ = "0.1.0"

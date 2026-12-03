@@ -63,4 +63,4 @@ jobs:
       - name: Test (Python workflow tools)
         run: |
           /opt/venv/bin/pip install -e "python[test]"
-          /opt/venv/bin/python -m pytest python/tests
+          ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs /opt/venv/bin/python -m pytest python/tests

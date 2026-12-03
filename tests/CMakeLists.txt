@@ -6,6 +6,7 @@ add_executable(advectiondec_tests
   test_fields.cpp
   test_stepper.cpp
   test_solver.cpp
+  test_output.cpp
 )
 target_link_libraries(advectiondec_tests PRIVATE advectiondec GTest::gtest)
 

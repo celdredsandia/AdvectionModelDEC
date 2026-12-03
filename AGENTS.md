@@ -70,7 +70,8 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_PREFIX_PATH=/opt/declib -DADVECTIONDEC_MPIEXEC_PREFLAGS=--oversubscribe
 cmake --build build -j
 ctest --test-dir build --output-on-failure        # C++ on 1 and 2 ranks + example runs
-pip install -e "python[test]" && python -m pytest python/tests
+pip install -e "python[test]"
+ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also reads the example runs
 ```
 
 - Run one C++ test: `./build/tests/advectiondec_tests --gtest_filter='Solver.*'`.
@@ -101,10 +102,12 @@ pip install -e "python[test]" && python -m pytest python/tests
   configs before a run. The C++ reader (yaml-cpp) mirrors it and rejects
   unknown keys, so the two cannot drift silently. A change to the schema
   updates both sides and the example configs together.
-- **Outputs.** One directory per run: the resolved config (YAML), a
-  diagnostics time series (CSV) and HDF5 snapshots written with
-  `PetscViewerHDF5`, including the coordinates and cell measures needed to
-  plot them. Python reads them with h5py.
+- **Outputs.** One directory per run: the resolved config (YAML) and
+  `run.h5`, a DecLib `CheckpointFile` holding the mesh, the forms (as time
+  series) and the diagnostics (`/diagnostics`). Write fields only through
+  `CheckpointFile`, not raw `PetscViewerHDF5` or CSV, so C++ can reload
+  them on any number of ranks; Python reads them with h5py through
+  `advectiondec_tools`. Summaries and convergence tables are HDF5 too.
 - **Diagnostics.** Errors against exact solutions (L1, L2, L∞), mass and
   energy, and for scalars (0-forms) and densities (n-forms) the min, max,
   undershoot and overshoot. They are computed in C++ and written to the
