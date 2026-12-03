@@ -60,7 +60,7 @@ EXAMPLES = os.environ.get("ADVECTIONDEC_EXAMPLE_RUNS")
 
 
 @pytest.mark.skipif(not EXAMPLES, reason="set ADVECTIONDEC_EXAMPLE_RUNS to the example run directories")
-@pytest.mark.parametrize("name", ["translate_1d", "rotate_density_2d", "deform_oneform_2d", "compressible_scalar_3d"])
+@pytest.mark.parametrize("name", ["translate_1d", "rotate_density_2d", "deform_oneform_2d", "compressible_scalar_3d", "skew_midpoint_2d"])
 def test_example_runs(name):
     run = Run(Path(EXAMPLES) / name)
     cells = run.mesh["cells"]
@@ -72,6 +72,9 @@ def test_example_runs(name):
     for values in run.snapshot().values():
         assert values.shape == tuple(reversed(cells))
         assert np.all(np.isfinite(values))
+    # The skew form with implicit midpoint conserves the energy.
+    if run.config["discretization"]["lie_form"] == "skew":
+        assert np.ptp(d["l2_norm"]) < 1e-12 * d["l2_norm"][0]
     # For a 0-form (|sigma| = 1) the L-infinity error of the last diagnostics row is the
     # largest difference between the last snapshots of the solution and the exact solution.
     if run.config["form"]["degree"] == 0 and np.isfinite(d["linf_error"][-1]):

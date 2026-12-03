@@ -14,11 +14,12 @@ RunResult run(const Config& config, MPI_Comm comm, bool write_output)
     const Problem problem = make_problem(config, comm);
     const auto& tc = config.time;
     const Real T = tc.final_time;
-    const Real dt_target = tc.dt > 0 ? tc.dt : problem.cfl_dt(0);
+    auto stepper = make_stepper(tc.method);
+    const Real C = stepper->ssp_coefficient();
+    const Real dt_target = tc.dt > 0 ? tc.dt : problem.cfl_dt(0) * (tc.scale_cfl_by_ssp && C > 0 ? C : 1);
     const int steps = std::max(1, static_cast<int>(std::ceil(T / dt_target - 1e-12)));
     const Real dt = T / steps;
 
-    auto stepper = make_stepper(tc.method);
     AdvectionRHS rhs(problem, 0);
     declib::Form u = problem.project(problem.initial->initial());
     const Diagnostics diag(problem, u);

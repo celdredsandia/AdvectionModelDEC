@@ -58,6 +58,20 @@ struct Problem {
  * reconstruction. For a time-dependent velocity the velocity form is
  * refreshed at each evaluation time.
  */
+/**
+ * @brief The right-hand side \f$F(\alpha, t) = -L_{X(t)} \alpha\f$.
+ *
+ * With `discretization.lie_form: cartan`, \f$L_X\f$ is DecLib's
+ * declib::LieDerivative for any reconstruction. With `skew`, it is the
+ * split form \f$\tfrac12 (L_X - M^{-1} L_X^\dagger M)\f$ of the centered
+ * \f$L_X\f$, with \f$M\f$ the mass matrix (diagonal Hodge star) and
+ * \f$L_X^\dagger\f$ the pairing adjoint: it is skew-adjoint in the energy
+ * inner product \f$\langle \alpha, M \alpha \rangle\f$, so implicit midpoint
+ * conserves the energy to round-off. It equals \f$L_X\f$ in the continuum
+ * when \f$L_X\f$ is skew-adjoint in \f$L^2\f$: for divergence-free \f$X\f$
+ * on 0-forms and n-forms, and for Killing fields (translations, rotations)
+ * on every degree.
+ */
 class AdvectionRHS final : public RightHandSide {
 public:
     /// @brief The right-hand side of @p problem, with the velocity at time @p t0.
@@ -67,14 +81,20 @@ public:
 
     void evaluate(const declib::Form& u, Real t, declib::Form& f) override;
 
-    /// @brief The Lie derivative operator.
-    [[nodiscard]] const declib::LieDerivative& lie_derivative() const noexcept { return *L_; }
+    /// @brief \f$-\partial (L_X \alpha) / \partial \alpha\f$: exact for centered, upwind and the skew form; for WENO the frozen-reconstruction (Picard) linearization.
+    [[nodiscard]] declib::OpPtr jacobian(const declib::Form& u, Real t) override;
+
+    [[nodiscard]] bool linear() const override;
+    [[nodiscard]] bool autonomous() const override;
 
 private:
+    void set_time(Real t);
+
     const Problem& problem_;
     declib::Form X_;
     Real t_X_;
-    std::shared_ptr<const declib::LieDerivative> L_;
+    std::shared_ptr<const declib::LieDerivative> L_; // cartan
+    declib::OpPtr A_;                                // skew: the linear split operator
 };
 
 } // namespace advectiondec

@@ -110,6 +110,9 @@ void validate(Config& c)
     if (!(c.discretization.weno_epsilon > 0)) fail("discretization.weno_epsilon", "must be positive");
     const int vo = c.discretization.velocity_order;
     if (vo != 2 && vo != 4 && vo != 6) fail("discretization.velocity_order", "must be 2, 4 or 6");
+    one_of(c.discretization.lie_form, "discretization.lie_form", {"cartan", "skew"});
+    if (c.discretization.lie_form == "skew" && c.discretization.reconstruction != "centered")
+        fail("discretization.lie_form", "skew needs discretization.reconstruction: centered");
 
     if (!(c.time.final_time > 0)) fail("time.final_time", "must be positive");
     if (c.time.dt < 0) fail("time.dt", "must not be negative");
@@ -124,7 +127,9 @@ void validate(Config& c)
     if (c.output.snapshots_every < 0) fail("output.snapshots_every", "must not be negative");
 
     // Field and profile names and parameters, and the component count.
-    (void)make_velocity(c.velocity, m.dim, m.lengths, m.origin);
+    const auto X = make_velocity(c.velocity, m.dim, m.lengths, m.origin);
+    if (c.discretization.lie_form == "skew" && !(X->steady() && X->divergence_free()))
+        fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field");
     (void)make_initial_condition(c.initial_condition, m.dim, c.form.degree, m.lengths, m.origin);
 }
 
@@ -182,15 +187,17 @@ Config parse_config(const std::string& yaml)
         read_list(ic, "components", "initial_condition", c.initial_condition.components);
     }
     if (const auto d = root["discretization"]) {
-        check_keys(d, "discretization", {"reconstruction", "weno_epsilon", "velocity_order"});
+        check_keys(d, "discretization", {"reconstruction", "weno_epsilon", "velocity_order", "lie_form"});
         read(d, "reconstruction", "discretization", c.discretization.reconstruction);
         read(d, "weno_epsilon", "discretization", c.discretization.weno_epsilon);
         read(d, "velocity_order", "discretization", c.discretization.velocity_order);
+        read(d, "lie_form", "discretization", c.discretization.lie_form);
     }
     if (const auto t = root["time"]) {
-        check_keys(t, "time", {"method", "cfl", "dt", "final_time"});
+        check_keys(t, "time", {"method", "cfl", "scale_cfl_by_ssp", "dt", "final_time"});
         read(t, "method", "time", c.time.method);
         read(t, "cfl", "time", c.time.cfl);
+        read(t, "scale_cfl_by_ssp", "time", c.time.scale_cfl_by_ssp);
         read(t, "dt", "time", c.time.dt);
         read(t, "final_time", "time", c.time.final_time);
     }
@@ -240,8 +247,10 @@ std::string to_yaml(const Config& c)
         s << "  components: " << list(c.initial_condition.components) << "\n";
     s << "discretization:\n  reconstruction: " << c.discretization.reconstruction
       << "\n  weno_epsilon: " << c.discretization.weno_epsilon
-      << "\n  velocity_order: " << c.discretization.velocity_order << "\n";
-    s << "time:\n  method: " << c.time.method << "\n  cfl: " << c.time.cfl << "\n  dt: " << c.time.dt
+      << "\n  velocity_order: " << c.discretization.velocity_order << "\n  lie_form: " << c.discretization.lie_form
+      << "\n";
+    s << "time:\n  method: " << c.time.method << "\n  cfl: " << c.time.cfl
+      << "\n  scale_cfl_by_ssp: " << (c.time.scale_cfl_by_ssp ? "true" : "false") << "\n  dt: " << c.time.dt
       << "\n  final_time: " << c.time.final_time << "\n";
     s << "output:\n  directory: \"" << c.output.directory << "\"\n  diagnostics_every: " << c.output.diagnostics_every
       << "\n  snapshots_every: " << c.output.snapshots_every

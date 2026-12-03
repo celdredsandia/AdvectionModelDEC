@@ -113,20 +113,43 @@ Real Problem::cfl_dt(Real t) const
 }
 
 AdvectionRHS::AdvectionRHS(const Problem& problem, Real t0)
-    : problem_(problem), X_(problem.velocity_form(t0)), t_X_(t0),
-      L_(declib::LieDerivative::create(X_, problem.space, problem.scheme))
+    : problem_(problem), X_(problem.velocity_form(t0)), t_X_(t0)
 {
+    if (problem.config.discretization.lie_form == "skew") {
+        const declib::OpPtr L = declib::lie_derivative(X_, problem.space, problem.scheme);
+        const declib::OpPtr M = declib::mass(problem.space);
+        A_ = 0.5 * (L - declib::inverse(M) * L->pairing_adjoint() * M);
+    } else {
+        L_ = declib::LieDerivative::create(X_, problem.space, problem.scheme);
+    }
+}
+
+void AdvectionRHS::set_time(Real t)
+{
+    if (problem_.velocity->steady() || t == t_X_) return;
+    const declib::Form Xt = problem_.velocity_form(t);
+    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X_.global_vec()));
+    t_X_ = t;
 }
 
 void AdvectionRHS::evaluate(const declib::Form& u, Real t, declib::Form& f)
 {
-    if (!problem_.velocity->steady() && t != t_X_) {
-        const declib::Form Xt = problem_.velocity_form(t);
-        PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X_.global_vec()));
-        t_X_ = t;
-    }
-    L_->apply(u, f);
+    set_time(t);
+    if (A_)
+        A_->apply(u, f);
+    else
+        L_->apply(u, f);
     f.scale(-1);
 }
+
+declib::OpPtr AdvectionRHS::jacobian(const declib::Form& u, Real t)
+{
+    set_time(t);
+    return -1.0 * (A_ ? A_ : L_->jacobian(u));
+}
+
+bool AdvectionRHS::linear() const { return A_ != nullptr || problem_.scheme->is_linear_in_form(); }
+
+bool AdvectionRHS::autonomous() const { return problem_.velocity->steady(); }
 
 } // namespace advectiondec
