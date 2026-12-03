@@ -1,0 +1,132 @@
+# AGENTS.md
+
+Guidance for coding agents working on AdvectionModelDEC. Read `README.md`
+for what the project does and `TODO.md` for the plan and what remains.
+
+## Project at a glance
+
+- Solves the advection equation ∂α/∂t + L_X α = 0 for straight and twisted
+  k-forms α on structured grids in 1D, 2D and 3D, built on
+  [DecLib++](https://github.com/celdredsandia/DecLib).
+- **C++ solver, Python workflow.** The solver is a C++20 library
+  `advectiondec` plus one executable, `advect`, that runs one simulation
+  from one YAML config and writes its outputs. Everything that manages many
+  runs is Python under `python/`: config validation, sweep generation, the
+  batch runner, convergence analysis and plotting (matplotlib for 1D and 2D,
+  pyvista for 3D). Python talks to the solver only through config files and
+  output files. Do not add Python bindings to the solver, and do not
+  move numerics into Python.
+- `TODO.md` holds the plan, grouped into milestones, with what marks each
+  item done. Read it before starting work, and update it in the same pull
+  request when you finish, start or discover an item.
+
+## Layout
+
+The target layout (directories are created as the work reaches them):
+
+| Path | What lives there |
+|---|---|
+| `include/advectiondec/` | Public headers of the solver library |
+| `src/` | Library implementation |
+| `apps/advect.cpp` | The `advect` executable |
+| `tests/` | GoogleTest suite |
+| `python/` | Workflow package (`pyproject.toml`), with its pytest suite |
+| `configs/` | Example run, sweep and convergence configs |
+
+## Build and test
+
+Needs everything DecLib++ needs (C++20, CMake 3.24+, MPI, PETSc 3.22 or
+later with Kokkos and real scalars), PETSc built with HDF5
+(`--download-hdf5=1`), and DecLib++ itself, found with
+`find_package(DecLib)`.
+
+In a fresh Ubuntu 24.04 container (such as a cloud agent session), use
+DecLib's setup script, which installs the system packages, a venv in
+`/opt/venv` and the prebuilt PETSc + Kokkos + HDF5 + petsc4py in
+`/opt/petsc`. Then build and install DecLib++:
+
+```bash
+git clone https://github.com/celdredsandia/DecLib.git
+sudo DecLib/tools/cloud-setup.sh
+export PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig
+export Kokkos_DIR=/opt/petsc/lib/cmake/Kokkos
+cmake -S DecLib -B DecLib/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx \
+      -DDECLIB_BUILD_TESTS=OFF -DDECLIB_BUILD_EXAMPLES=OFF
+cmake --build DecLib/build -j
+cmake --install DecLib/build --prefix /opt/declib
+```
+
+Then build this project against it with
+`-DCMAKE_PREFIX_PATH=/opt/declib` (or `-DDecLib_DIR=<DecLib build dir>`
+to use a DecLib build tree directly). The DecLib package configuration finds
+PETSc, Kokkos and MPI where DecLib found them.
+
+- Set `OMP_NUM_THREADS=1` when running several MPI ranks on a small machine.
+  As root, OpenMPI also needs `OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1`.
+- Before pushing, the C++ tests and the pytest suite must both pass.
+
+## Design rules
+
+- **Lie derivative.** Use DecLib's composed Cartan form d i_X + i_X d.
+  For the centered (bilinear) scheme call `declib::lie_derivative`. For
+  upwind and WENO, which `declib::lie_derivative` rejects, compose the same
+  thing from DecLib's `InteriorProduct` and `ExteriorDerivative`, with
+  Jacobians from `InteriorProduct::linearization`. Drop d i_X for 0-forms and
+  i_X d for n-forms. Do not write a separate Lie derivative.
+- **Velocity representations.** Exactly two: a twisted (n−1)-form (flux) and
+  a straight tangent-bundle 0-form (components). Build both with DecLib's
+  `FormSpace::from_vector_field` (`FieldKind::NMinusOneForm` and
+  `FieldKind::Components`).
+- **Time stepping is our own.** Explicit RK in Shu–Osher form
+  (demonstrated with the SSPRK families) and implicit methods (implicit
+  midpoint first) share one stepper interface. Do not use PETSc `TS`.
+  Implicit solves go through DecLib's KSP inverses and SNES attachment.
+- **Missing operator features belong in DecLib.** If the solver needs a new
+  operator, scheme or fix in DecLib, raise or make it there, not with a
+  local workaround here.
+- **Configs.** The Python side defines the YAML schema and validates
+  configs before a run. The C++ reader (yaml-cpp) mirrors it and rejects
+  unknown keys, so the two cannot drift silently. A change to the schema
+  updates both sides and the example configs together.
+- **Outputs.** One directory per run: the resolved config (YAML), a
+  diagnostics time series (CSV) and HDF5 snapshots written with
+  `PetscViewerHDF5`, including the coordinates and cell measures needed to
+  plot them. Python reads them with h5py.
+- **Diagnostics.** Errors against exact solutions (L1, L2, L∞), mass and
+  energy, and for scalars (0-forms) and densities (n-forms) the min, max,
+  undershoot and overshoot. They are computed in C++ and written to the
+  time series, not recomputed in Python.
+- **Scalar forms first.** Bundle-valued forms are a later milestone (see
+  `TODO.md`). Do not add bundle support to the advected form before then.
+
+## Conventions
+
+- Follow DecLib's C++ conventions: PETSc calls checked, type errors thrown
+  when objects are built rather than when they are applied,
+  `std::shared_ptr<const T>` from factories, 4-space indent, braces on the
+  next line for functions, `snake_case` functions, `PascalCase` types,
+  comments only where the reason is not obvious. Its `AGENTS.md` has the
+  details and the PETSc version pitfalls.
+- Code must build against PETSc 3.22 and the latest release.
+- Python: type hints, NumPy-style docstrings, no global state. The workflow
+  package must import and run without DecLib, since it only touches files.
+- Describe what the code does now in the README, docs and comments. Plans
+  and remaining work belong in `TODO.md`.
+
+## Tests
+
+- Every change comes with tests. Prefer checking a property (design order
+  of convergence, conservation of mass or energy to round-off, agreement of
+  the two velocity representations, absence of overshoot for limited
+  schemes) over comparing numbers.
+- C++ tests must be correct on several MPI ranks; use grids with at least 4
+  cells per axis.
+- Loop tests over dimensions, form degrees, both orientations, both grid
+  mappings and both velocity representations where that makes sense.
+- Never weaken, skip or delete a test to make CI pass.
+
+## Git
+
+- Work on a feature branch and open a pull request against `main`.
+- Keep commits focused, with a message that says what changed and why.
