@@ -57,7 +57,7 @@ reports errors.
   for the consumer; add `--download-hdf5` to DecLib's `petsc-cache` PETSc
   build and to the documented configure line. Done when a separate CMake
   project builds against an installed DecLib with `find_package(DecLib)`,
-  tested in DecLib's CI.
+  tested in DecLib's CI. In progress: celdredsandia/DecLib#13.
 - **Package skeleton.** CMake project with `include/advectiondec/`,
   `src/`, `apps/advect.cpp`, GoogleTest `tests/`, and `python/` (a
   `pyproject.toml` for the workflow tools, with pytest). README with build
