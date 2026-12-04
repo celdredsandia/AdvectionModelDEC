@@ -31,6 +31,7 @@ for what the project does and `TODO.md` for the plan and what remains.
 | `python/` | Workflow package `advectiondec_tools` (`pyproject.toml`), with its pytest suite |
 | `configs/examples/` | Example run configs, each run as a CTest test |
 | `configs/sweeps/` | Example sweep files, generated and run by the pytest suite |
+| `configs/convergence/` | Convergence studies (every reconstruction, degree, orientation, dimension) |
 | `.github/workflows/ci.yml` | CI: PETSc cache, DecLib install, build, CTest, pytest |
 
 ## Build and test
@@ -125,6 +126,14 @@ ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs pyth
   field plots. What is specific to this project (the `/diagnostics` group,
   sweep summaries, convergence tables, diagnostics plots) lives here. A
   generic post-processing feature that is missing belongs in DecLib.
+- **Convergence and plots.** Studies are sweeps with a `convergence` block
+  (`advectiondec_tools/convergence.py`); errors come from the C++
+  diagnostics, or from `declib.post` (`restrict`, `difference`, `norms`)
+  against the finest level where the exact solution is unknown. Plots in
+  `plots.py` compose `declib.post`'s field plots and draw our diagnostics,
+  sweeps and studies; series take the fixed palette `plots.SERIES` in
+  order. Observed orders are checked by `python/tests/test_convergence.py`;
+  a change that lowers one is a regression, not a tolerance to loosen.
 - **Diagnostics.** Errors against exact solutions (L1, L2, L∞), mass and
   energy, and for scalars (0-forms) and densities (n-forms) the min, max,
   undershoot and overshoot. They are computed in C++ and written to the

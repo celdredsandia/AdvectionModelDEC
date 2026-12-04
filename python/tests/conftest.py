@@ -39,10 +39,19 @@ print("args:", " ".join(args))
 if "fail" in c.name:
     print("advect: something went wrong")
     sys.exit(3)
+# Errors h^p: p = 1 for upwind, 2 otherwise; "noexact" in the name leaves them unknown.
+h = 1.0 / c.mesh.cells[0]
+p = 1 if c.discretization.reconstruction == "upwind" else 2
+e = np.nan if "noexact" in c.name else h**p
+dt = c.time.dt or 0.5 * h
 with h5py.File(out / "run.h5", "w") as f:
     d = f.create_group("diagnostics")
     d.create_dataset("time", data=np.array([[0.0], [c.time.final_time]]))
-    d.create_dataset("l2_error", data=np.array([[0.0], [c.mesh.cells[0] * 1e-3]]))
+    d.create_dataset("dt", data=np.array([[0.0], [dt]]))
+    d.create_dataset("l2_error", data=np.array([[0.0], [e]]))
+    d.create_dataset("l1_error", data=np.array([[0.0], [0.5 * e]]))
+    d.create_dataset("linf_error", data=np.array([[0.0], [2 * e]]))
+    d.create_dataset("l2_norm", data=np.array([[1.0], [1.0]]))
     if "incomplete" not in c.name:
         d.attrs["complete"] = np.int32(1)
         d.attrs["steps"] = np.int32(10)

@@ -102,13 +102,13 @@ def test_summary_table(tmp_path, fake_advect):
     assert list(s.params) == ["mesh.cells", "initial_condition"]
     assert s.params["mesh.cells"].tolist() == [8, 8, 16, 16]
     assert s.params["initial_condition"].tolist() == ["sine", "box", "sine", "box"]
-    assert s.final["l2_error"][:3].tolist() == pytest.approx([0.008, 0.008, 0.016])
-    assert np.isnan(s.final["l2_error"][3]) and np.isnan(s.final["mass"][0])
+    assert s.final["l2_error"][:3].tolist() == pytest.approx([1 / 64, 1 / 64, 1 / 256])  # h^2 from the stand-in
+    assert np.isnan(s.final["l2_error"][3]) and np.isnan(s.final["mass"][0]) and s.final["dt"][0] == 1 / 16
     assert s.info["steps"].tolist() == [10, 10, 10, -1]
     assert s.run_dir[0] == "cells-8__initial_condition-sine"
     text = s.table()
     assert text.splitlines()[0].split() == ["name", "mesh.cells", "initial_condition", "status", "steps",
-                                            "wall_time", "final.l2_error"]
+                                            "wall_time", "final.l2_error", "final.linf_error"]
     assert "missing" in text.splitlines()[-1]
     with pytest.raises(KeyError):
         s.table(["final.nothing"])
@@ -120,7 +120,7 @@ def test_summary_as_a_dataframe(tmp_path, fake_advect):
     run_all(find_runs([out]), fake_advect, report=None)
     df = read_summary(write_summary(out)).to_pandas()
     assert isinstance(df, pd.DataFrame) and df.index.tolist() == ["cells-8", "cells-16", "cells-32"]
-    assert df["final.l2_error"].tolist() == pytest.approx([0.008, 0.016, 0.032])
+    assert df["final.l2_error"].tolist() == pytest.approx([1 / 64, 1 / 256, 1 / 1024])
 
 
 def test_cli_with_the_stand_in(tmp_path, fake_advect, capsys):

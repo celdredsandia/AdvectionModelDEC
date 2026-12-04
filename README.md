@@ -60,6 +60,17 @@ directories `advect` writes.
   (several runs at a time, each under `mpiexec` with its own rank count and
   PETSc options, skipping finished runs); and `summary.h5`, the options and
   first and last diagnostics of every run of a sweep, read back as a table.
+- **Convergence studies** (`advect-runs converge`): a study file runs a
+  config (or every combination of a sweep) on a sequence of grids at fixed
+  CFL, at fixed dt, or on one grid with decreasing dt; observed orders in
+  L1, L2 and L∞ from the C++ errors, or against the finest level with
+  `declib.post` where the exact solution is unknown; `convergence.h5` and
+  log–log plots with reference slopes.
+- **Plots** (`advect-runs plot`, matplotlib and pyvista): the solution
+  against the exact solution (overlaid in 1D, side by side with the
+  difference in 2D and 3D), diagnostics time series (errors, energy and
+  mass drift, undershoot and overshoot), sweep comparisons and convergence
+  plots. The field plots are `declib.post`'s.
 
 Measured L2 convergence rates at fixed CFL with SSPRK(3,3) (from the
 tests): upwind 0.94, centered 2.0, WENO5 3.7 (time-limited) in 1D;
@@ -69,8 +80,14 @@ time-dependent flows. Every time method measures its design order in time
 on the advection problem, and the skew form with implicit midpoint keeps
 the energy constant to below 1e-12 relative at CFL 2.
 
-[`TODO.md`](TODO.md) lists what remains: convergence studies and plotting,
-and bundle-valued forms.
+Observed L2 orders from the convergence studies in
+[`configs/convergence/`](configs/convergence/) (constant diagonal velocity,
+SSPRK(10,4) at fixed CFL, every degree and both orientations, between the
+two finest levels: 128 cells in 1D and 2D, 64 in 3D): upwind 0.89 to 0.95,
+centered 2.00, WENO3 2.86 to 2.99, WENO5 4.0 to 4.5 (fourth-order time
+stepping). Plots and tables: [`docs/convergence/`](docs/convergence/).
+
+[`TODO.md`](TODO.md) lists what remains: bundle-valued forms.
 
 ## Building
 
@@ -210,6 +227,43 @@ s.params["discretization.reconstruction"], s.final["l2_error"], s.info["wall_tim
 print(s.table())                         # or s.to_pandas() with pandas installed
 ```
 
+## Convergence studies and plots
+
+A study file is a sweep file with a `convergence` block
+([`configs/convergence/rates_2d.yaml`](configs/convergence/rates_2d.yaml)):
+
+```yaml
+name: rates_2d
+base:
+  mesh: {dim: 2}
+  initial_condition: {profile: sine}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.5}
+sweep:                                    # one study per combination
+  discretization.reconstruction: [upwind, centered, weno3, weno5]
+  form.degree: [0, 1, 2]
+  form.orientation: [straight, twisted]
+convergence:
+  cells: [16, 32, 64, 128]                # or dt: [...] for fixed steps / temporal studies
+  reference: auto                         # exact where known, else the finest level
+  expected: {discretization.reconstruction: {upwind: 1, centered: 2, weno3: 3, weno5: 4}}
+```
+
+```bash
+advect-runs converge configs/convergence/rates_2d.yaml -o runs/rates_2d -j 4 --advect build/advect
+#   prints each study's errors and orders, writes convergence.h5 and convergence_{l1,l2,linf}.png,
+#   and exits with 2 if a study falls short of its expected order
+advect-runs plot runs/rates_2d -o rates.png                 # convergence plot
+advect-runs plot runs/translate_1d --what sweep --x discretization.reconstruction \
+    --y final.overshoot --hue initial_condition -o overshoot.png
+advect-runs plot runs/translate_1d/<run> -o solution.png    # solution against exact
+advect-runs plot runs/translate_1d/<run> --what diagnostics -o diagnostics.png
+```
+
+In Python: `advectiondec_tools.convergence` (`analyze`, `read_convergence`;
+a `Study` has `h`, `dt`, `errors[norm]`, `orders(norm)`) and
+`advectiondec_tools.plots` (`plot_solution`, `plot_diagnostics`,
+`plot_sweep`, `plot_convergence`).
+
 ## Layout
 
 | Path | Contents |
@@ -219,6 +273,7 @@ print(s.table())                         # or s.to_pandas() with pandas installe
 | `tests/` | GoogleTest suite (run on 1 and 2 MPI ranks) and the example runs |
 | `configs/examples/` | Example configs |
 | `configs/sweeps/` | Example sweep files |
+| `configs/convergence/` | Convergence studies: every reconstruction, degree and orientation in 1D, 2D, 3D |
 | `python/` | `advectiondec_tools` and its tests |
 | `TODO.md` | The plan and what remains |
 | `AGENTS.md` | Guidance for coding agents |
