@@ -25,8 +25,8 @@ file in the same pull request that finishes, starts or discovers an item.
   the solver only through config files and output files, so it needs no
   bindings.
 - **Grids.** Structured `DMStag` grids from DecLib, uniform geometry,
-  periodic axes first; open axes with inflow data in Milestone 6. Both grid mappings (`straight_on_primal`,
-  `twisted_on_primal`) are selectable.
+  periodic or open per axis (open axes take inflow data, Milestone 6). Both grid mappings
+  (`straight_on_primal`, `twisted_on_primal`) are selectable.
 - **Lie derivative by Cartan's formula,** L_X = d i_X + i_X d, using
   `InteriorProduct` with `ExtrusionScheme` (centered, upwind, WENO3, WENO5,
   velocity order 2/4/6). For k = 0 only i_X d survives, for k = n only d i_X.
@@ -63,8 +63,9 @@ tests (see `README.md`). Follow-ups found on the way:
   with `FileMode::Append`, load the last `solution` step, `truncate()` the
   series if restarting earlier, and continue. Add `advect --restart DIR`.
 - **Rotation on a periodic box.** The solid-body field is not periodic, so a
-  solution has to stay inside the inscribed ball. A non-periodic grid with
-  inflow data, or a periodic rotation-like field, would lift that.
+  solution has to stay inside the inscribed ball. Done both ways: `vortex`
+  (Milestone 5) is a periodic rotation-like field, and open boundaries with
+  inflow data (Milestone 6) let a solution cross the box edges.
 - **Solid-body rotation rates are pre-asymptotic** on the grids the unit
   test can afford (24 and 48 cells). Milestone 4's convergence studies
   should measure them on finer grids.
@@ -237,37 +238,51 @@ grids.
 
 ## Milestone 6: Open boundaries with inflow data
 
-Planned:
+Done (see `mesh.boundary` and `inflow` in `include/advectiondec/config.hpp`
+and the README's "Open boundaries"):
 
-- **Inflow data in DecLib.** A form carries *exterior values*: the de Rham
-  projection of a continuous form onto the cells of the ghost layers
+- **Inflow data in DecLib** (DecLib#33). A form carries *exterior values*:
+  the de Rham projection of a continuous form onto the ghost-layer cells
   beyond each non-periodic boundary (and the outer halves of dual cells cut
-  by it), stored beside the ghosted local vector and zero unless set. The
-  extrusion interior product reads them as the densities outside the
-  domain, but only on the upwind side of a face: inflow faces take the
-  data, outflow faces reconstruct from inside (the WENO reconstructions
-  with the substencils that stay inside, the centered one by one-sided
-  extrapolation). The velocity interpolation reads the vector field's
-  exterior values on both sides. `LieDerivative` builds the exterior values
-  of dα from those of α (d of the projection is the projection of dω), so
-  L_X gets inflow data in both Cartan terms.
-- **Scope.** Forms hosted on the primal complex: straight forms with
-  `straight_on_primal`, twisted forms with `twisted_on_primal` (the mapping
-  defaults to that on open grids). Dual-hosted forms need boundary fluxes
-  on their half cells and stay a DecLib TODO, as do tangent and cotangent
-  fibers (the velocity-gradient term is periodic-only) and the skew form.
-- **Config.** `mesh.boundary` per axis (`periodic` or `open`) and an
-  `inflow` section (`data: exact` or `zero`), in both readers; open grids
-  get one more ghost layer than the scheme's stencil width.
-- **Solver.** The right-hand side sets the inflow data of each stage at
-  its time from the exact solution (or zero), so time-dependent data enter
-  every stage. Mass and energy diagnostics change by the boundary fluxes;
-  bounds are still tracked.
-- **Done when:** a translated profile entering and leaving an open box
-  converges at the periodic orders for every degree, orientation and
-  reconstruction, within one order at outflow-limited L∞ for WENO5;
-  `solid_body` rotation on an open box converges at second order; studies
-  in `configs/convergence/`, an example config, and the README.
+  by it), stored beside the ghosted local vector and zero unless set
+  (`Form::set_exterior_values`). The extrusion interior product reads them
+  only on the upwind side of a face; outflow faces reconstruct from inside
+  (WENO5 with its renormalized inner substencils, WENO3 by one-sided
+  extrapolation, centered as before). The velocity interpolation reads the
+  vector field's exterior values on both sides, and `LieDerivative` builds
+  those of dα from α's, so both Cartan terms get inflow data.
+- **Config.** `mesh.boundary` per axis (`periodic` or `open`, one name for
+  all axes) and an `inflow` section (`data: exact` or `zero`), in both
+  readers (drift test). On open grids the mapping defaults to the one that
+  hosts the form on the primal complex; a dual-hosted form, the skew form,
+  tangent and cotangent fibers, and `exact` data for flows whose flow map
+  is not known at all times are rejected.
+- **Solver.** Open axes get one ghost layer more than the stencil. The
+  right-hand side sets the inflow data on a copy of each stage value at the
+  stage's time (exact solution or zero), the velocity form carries its own
+  exterior values, and the right-hand side is non-autonomous with exact
+  data.
+- **Tests and studies.** C++: open-box translation in 1D and 2D at the
+  periodic rates, zero inflow empties the box (upwind stays monotone),
+  `solid_body` on an open box converges and beats the periodic box.
+  `configs/convergence/inflow_2d.yaml` (translation, every degree,
+  orientation and reconstruction) and `inflow_rotation_2d.yaml` (open
+  against periodic rotation), checked by `test_convergence.py`; example
+  `configs/examples/inflow_rotation_2d.yaml`.
+
+Left:
+
+- **WENO5 at outflow faces** has only its third-order substencil inside
+  the box at the last face, which limits 1- and 2-forms to L2 order 3.5
+  (L∞ 3) on open boxes; a fourth-order one-sided closure would restore
+  4 in L2 (DecLib).
+- **Dual-hosted forms** on open grids need fluxes through their half
+  cells at the boundary, and tangent and cotangent fibers need the
+  velocity-gradient term there (DecLib's TODO); the skew form needs a
+  boundary term to stay skew-adjoint.
+- **Inflow data for `deformation` and `compressible`**, whose flow maps are
+  known only at whole periods, would need the flow map at all times (or
+  time-integrated characteristics); only `zero` data is allowed for them now.
 
 ## Dependencies on DecLib
 
@@ -277,9 +292,11 @@ around here. Done so far: CMake packaging and an HDF5-enabled PETSc cache
 norm (DecLib#29), proxy reconstruction of point values for plotting k-forms
 (`ProxyReconstruction`, `declib.post.proxy`), the `SnesResidual` returned
 by `NonlinearOperator::attach()` (DecLib#22), and the Lie derivative of
-bundle-valued forms (DecLib#31). Open:
+bundle-valued forms (DecLib#31), and inflow data on non-periodic grids
+(exterior values, DecLib#33). Open:
 
-- Inflow data on non-periodic grids (Milestone 6).
+- A fourth-order WENO5 closure at outflow faces, and inflow data for
+  dual-hosted forms (Milestone 6).
 - A higher-order fiber term for tangent and cotangent forms, and one on
   non-periodic grids (DecLib's TODO).
 

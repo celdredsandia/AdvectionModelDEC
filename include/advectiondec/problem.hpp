@@ -42,8 +42,14 @@ struct Problem {
     /// @brief The de Rham map of the components @p omega into space.
     [[nodiscard]] declib::Form project(const declib::FormFunction& omega) const;
 
-    /// @brief The velocity form at time @p t.
+    /// @brief The velocity form at time @p t, with its values outside an open grid.
     [[nodiscard]] declib::Form velocity_form(Real t) const;
+
+    /// @brief True if some axis is open (the form enters with inflow data).
+    [[nodiscard]] bool open() const { return config.mesh.open(); }
+
+    /// @brief Set the inflow data of @p u at time @p t: the exterior values from `inflow.data`.
+    void set_inflow(declib::Form& u, Real t) const;
 
     /// @brief The time step from the CFL number at time @p t: cfl * min(h) / max|X|.
     [[nodiscard]] Real cfl_dt(Real t) const;
@@ -65,6 +71,11 @@ struct Problem {
  * when \f$L_X\f$ is skew-adjoint in \f$L^2\f$: for divergence-free \f$X\f$
  * on 0-forms and n-forms, and for Killing fields (translations, rotations)
  * on every degree.
+ *
+ * On open grids the form enters with the inflow data of `inflow.data`, set
+ * as the exterior values of a copy of \f$\alpha\f$ at the time of each
+ * evaluation, so \f$F\f$ is affine in \f$\alpha\f$ and depends on time
+ * whenever the data do; the Jacobian is its linear part.
  */
 class AdvectionRHS final : public RightHandSide {
 public:
@@ -84,9 +95,14 @@ public:
 private:
     void set_time(Real t);
 
+    // A copy of the argument carrying the inflow data at time t (open grids).
+    const declib::Form& with_inflow(const declib::Form& u, Real t, declib::Form& w, Real& tw);
+
     const Problem& problem_;
     declib::Form X_;
     Real t_X_;
+    declib::Form w_, wj_;  // copies of the argument with inflow data, for evaluate() and jacobian()
+    Real t_w_ = -1, t_wj_ = -1;
     std::shared_ptr<const declib::LieDerivative> L_; // cartan
     declib::OpPtr A_;                                // skew: the linear split operator
 };

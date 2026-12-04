@@ -1,7 +1,8 @@
 """The run config schema, mirroring the C++ reader (``include/advectiondec/config.hpp``).
 
-A config is a YAML mapping with the sections ``mesh``, ``form``, ``velocity``,
-``initial_condition``, ``discretization``, ``time``, ``output`` and ``run``.
+A config is a YAML mapping with the sections ``mesh``, ``inflow``, ``form``,
+``velocity``, ``initial_condition``, ``discretization``, ``time``, ``output``
+and ``run``.
 :func:`load_config` / :meth:`Config.from_dict` validate it as ``advect``
 does, so a sweep finds a bad config before any run starts, and fill in every
 default; :meth:`Config.to_dict` gives the resolved config in the shape
@@ -28,6 +29,7 @@ __all__ = [
     "DiscretizationConfig",
     "FiberComponentConfig",
     "FormConfig",
+    "InflowConfig",
     "InitialConditionConfig",
     "MeshConfig",
     "OutputConfig",
@@ -47,6 +49,8 @@ class ConfigError(ValueError):
 Params = dict[str, list[float]]
 
 MAPPINGS = ("straight_on_primal", "twisted_on_primal")
+BOUNDARIES = ("periodic", "open")
+INFLOW_DATA = ("exact", "zero")
 ORIENTATIONS = ("straight", "twisted")
 REPRESENTATIONS = ("flux", "vector")
 RECONSTRUCTIONS = ("centered", "upwind", "weno3", "weno5")
@@ -105,6 +109,13 @@ def _list(v: Any, where: str, item) -> list:
         return [item(x, where) for x in values]
     except ConfigError:
         _fail(where, "expected a number or a list of numbers")
+
+
+def _names(v: Any, where: str) -> list[str]:
+    values = v if isinstance(v, list) else [v]
+    if not all(isinstance(x, str) for x in values):
+        _fail(where, "expected a name or a list of names")
+    return list(values)
 
 
 def _params(node: Any, where: str) -> Params:
@@ -188,13 +199,33 @@ def time_method_ssp_coefficient(name: str) -> float:
 
 @dataclass
 class MeshConfig:
-    """The grid: a periodic box ``[origin, origin + lengths]`` with uniform cells."""
+    """The grid: a box ``[origin, origin + lengths]`` with uniform cells.
+
+    ``boundary`` is ``periodic`` or ``open`` per axis (a single name applies
+    to every axis). On an open axis the form enters with the inflow data of
+    the ``inflow`` section and leaves freely; the form must then be hosted on
+    the primal complex, so ``mapping`` defaults to ``twisted_on_primal`` for
+    a twisted form on an open grid and to ``straight_on_primal`` otherwise.
+    """
 
     dim: int = 1
     cells: list[int] = _field(default_factory=list)
     lengths: list[float] = _field(default_factory=list)
     origin: list[float] = _field(default_factory=list)
-    mapping: str = "straight_on_primal"
+    boundary: list[str] = _field(default_factory=list)
+    mapping: str = ""
+
+    @property
+    def open(self) -> bool:
+        """Whether any axis is open."""
+        return "open" in self.boundary
+
+
+@dataclass
+class InflowConfig:
+    """Inflow data on open axes: the exact solution (``exact``) or nothing (``zero``)."""
+
+    data: str = "exact"
 
 
 @dataclass
@@ -287,7 +318,7 @@ class RunOptions:
     petsc_options: dict[str, str] = _field(default_factory=dict)
 
 
-_SECTIONS = ("name", "mesh", "form", "velocity", "initial_condition", "discretization", "time", "output", "run")
+_SECTIONS = ("name", "mesh", "inflow", "form", "velocity", "initial_condition", "discretization", "time", "output", "run")
 
 
 @dataclass
@@ -296,6 +327,7 @@ class Config:
 
     name: str = "run"
     mesh: MeshConfig = _field(default_factory=MeshConfig)
+    inflow: InflowConfig = _field(default_factory=InflowConfig)
     form: FormConfig = _field(default_factory=FormConfig)
     velocity: VelocityConfig = _field(default_factory=VelocityConfig)
     initial_condition: InitialConditionConfig = _field(default_factory=InitialConditionConfig)
@@ -321,7 +353,7 @@ class Config:
 
         if "mesh" not in root:
             _fail("config", "missing 'mesh'")
-        m = _mapping(root["mesh"], "mesh", ("dim", "cells", "lengths", "origin", "mapping"))
+        m = _mapping(root["mesh"], "mesh", ("dim", "cells", "lengths", "origin", "boundary", "mapping"))
         if "dim" in m:
             c.mesh.dim = _integer(m["dim"], "mesh.dim")
         if "cells" in m:
@@ -332,8 +364,16 @@ class Config:
             c.mesh.lengths = _list(m["lengths"], "mesh.lengths", _number)
         if "origin" in m:
             c.mesh.origin = _list(m["origin"], "mesh.origin", _number)
+        if "boundary" in m:
+            c.mesh.boundary = _names(m["boundary"], "mesh.boundary")
+            if not isinstance(m["boundary"], list):
+                c.mesh.boundary = c.mesh.boundary * c.mesh.dim
         if "mapping" in m:
             c.mesh.mapping = _string(m["mapping"], "mesh.mapping")
+        if "inflow" in root:
+            i = _mapping(root["inflow"], "inflow", ("data",))
+            if "data" in i:
+                c.inflow.data = _string(i["data"], "inflow.data")
 
         f = _mapping(root.get("form"), "form", ("degree", "orientation", "bundle", "rank", "fiber_orientation"))
         if "degree" in f:
@@ -450,6 +490,14 @@ class Config:
             _fail("mesh.origin", "needs one entry per axis")
         if not all(L > 0 for L in m.lengths):
             _fail("mesh.lengths", "must be positive")
+        if not m.boundary:
+            m.boundary = ["periodic"] * m.dim
+        if len(m.boundary) != m.dim:
+            _fail("mesh.boundary", "needs one entry per axis")
+        for b in m.boundary:
+            _one_of(b, "mesh.boundary", BOUNDARIES)
+        if not m.mapping:
+            m.mapping = "twisted_on_primal" if m.open and self.form.orientation == "twisted" else "straight_on_primal"
         _one_of(m.mapping, "mesh.mapping", MAPPINGS)
 
         if not 0 <= self.form.degree <= m.dim:
@@ -470,6 +518,9 @@ class Config:
             if f.rank not in (0, r):
                 _fail("form.rank", f"a {f.bundle} bundle has rank {r}")
             f.rank = r
+        if m.open and (f.orientation == "twisted") != (m.mapping == "twisted_on_primal"):
+            _fail("mesh.mapping", "open boundaries need the form hosted on the primal complex: straight_on_primal for "
+                                  "straight forms, twisted_on_primal for twisted forms")
         _one_of(self.velocity.representation, "velocity.representation", REPRESENTATIONS)
 
         d = self.discretization
@@ -481,6 +532,7 @@ class Config:
         _one_of(d.lie_form, "discretization.lie_form", LIE_FORMS)
         if d.lie_form == "skew" and d.reconstruction != "centered":
             _fail("discretization.lie_form", "skew needs discretization.reconstruction: centered")
+        _one_of(self.inflow.data, "inflow.data", INFLOW_DATA)
 
         t = self.time
         if not t.final_time > 0:
@@ -505,9 +557,17 @@ class Config:
         if o.snapshots_every < 0:
             _fail("output.snapshots_every", "must not be negative")
 
-        steady, divergence_free = self._validate_velocity()
+        steady, divergence_free, flow_known = self._validate_velocity()
         if d.lie_form == "skew" and not (steady and divergence_free):
             _fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field")
+        if m.open:
+            if d.lie_form == "skew":
+                _fail("discretization.lie_form", "skew needs periodic boundaries")
+            if f.bundle in ("tangent", "cotangent"):
+                _fail("form.bundle", "tangent and cotangent bundles need periodic boundaries")
+            if self.inflow.data == "exact" and not flow_known:
+                _fail("inflow.data", "exact needs a velocity field whose flow map is known at all times (constant, "
+                                     "solid_body, vortex); use zero")
         if self.velocity.field == "solid_body" and f.bundle in ("tangent", "cotangent"):
             _fail("velocity.field", "solid_body is not periodic, and the jump of its gradient at the box boundary "
                                     "makes tangent and cotangent advection unstable; use vortex")
@@ -518,7 +578,8 @@ class Config:
             _fail("initial_condition.fiber", f"needs one entry per fiber component (form.rank = {f.rank})")
         self._validate_initial_condition()
 
-    def _validate_velocity(self) -> tuple[bool, bool]:
+    def _validate_velocity(self) -> tuple[bool, bool, bool]:
+        """Check the velocity field; returns (steady, divergence-free, flow map known at all times)."""
         n, v = self.mesh.dim, self.velocity
         p = _ParamReader(v.params, "velocity.params")
         if v.field == "constant":
@@ -575,7 +636,7 @@ class Config:
         else:
             _fail("velocity.field", f"unknown field '{v.field}' (known: {', '.join(VELOCITY_FIELDS)})")
         p.finish()
-        return steady, divergence_free
+        return steady, divergence_free, v.field in ("constant", "solid_body", "vortex")
 
     def _validate_profile(self, profile: str, params: Params, where: str) -> None:
         n = self.mesh.dim
@@ -627,8 +688,10 @@ class Config:
                 "cells": list(self.mesh.cells),
                 "lengths": list(self.mesh.lengths),
                 "origin": list(self.mesh.origin),
+                "boundary": list(self.mesh.boundary),
                 "mapping": self.mesh.mapping,
             },
+            "inflow": {"data": self.inflow.data},
             "form": {
                 "degree": self.form.degree,
                 "orientation": self.form.orientation,

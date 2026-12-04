@@ -55,6 +55,9 @@ public:
      * @return false if the flow map is not known at @p t (the exact solution is then unknown).
      */
     virtual bool inverse_flow(std::span<const Real> x, Real t, std::span<Real> y, std::span<Real> J) const = 0;
+
+    /// @brief True if inverse_flow() succeeds at every time, so the exact solution can serve as inflow data.
+    [[nodiscard]] virtual bool flow_known_at_all_times() const { return true; }
 };
 
 /**

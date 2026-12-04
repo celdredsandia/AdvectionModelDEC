@@ -105,6 +105,18 @@ INVALID = [
     "mesh: {dim: 2, cells: [8, 8]}\nvelocity: {field: vortex, params: {inner_radius: 0.3, outer_radius: 0.2}}",
     "mesh: {dim: 2, cells: [8, 8]}\nvelocity: {field: vortex, params: {outer_radius: 0.6}}",
     "mesh: {dim: 3, cells: 8}\nvelocity: {field: vortex, params: {axis: [0, 0, 0]}}",
+    "mesh: {dim: 2, cells: 8, boundary: [open]}",
+    "mesh: {dim: 1, cells: [8], boundary: closed}",
+    "mesh: {dim: 1, cells: [8], boundary: [1]}",
+    "mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {data: periodic}",
+    "mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {data: exact, values: 1}",
+    "mesh: {dim: 1, cells: [8]}\ninflow: [exact]",
+    "mesh: {dim: 2, cells: 8, boundary: open, mapping: twisted_on_primal}",
+    "mesh: {dim: 2, cells: 8, boundary: [periodic, open], mapping: straight_on_primal}\nform: {orientation: twisted}",
+    "mesh: {dim: 2, cells: 8, boundary: open}\ndiscretization: {reconstruction: centered, lie_form: skew}",
+    "mesh: {dim: 2, cells: 8, boundary: open}\nform: {bundle: tangent}\nvelocity: {field: vortex}",
+    "mesh: {dim: 2, cells: 8, boundary: open}\nvelocity: {field: deformation}",
+    "mesh: {dim: 1, cells: [8], boundary: open}\nvelocity: {field: compressible}",
 ]
 
 
@@ -121,6 +133,23 @@ def test_errors_name_the_key():
         parse("mesh: {dim: 1, cells: [8]}\nvelocity: {params: {speed: 2}}")
     with pytest.raises(ConfigError, match=r"^time\.method: unknown time method 'rk45'"):
         parse("mesh: {dim: 1, cells: [8]}\ntime: {method: rk45}")
+
+
+def test_open_boundaries():
+    c = parse("mesh: {dim: 2, cells: 8}")
+    assert c.mesh.boundary == ["periodic", "periodic"] and not c.mesh.open
+    assert c.mesh.mapping == "straight_on_primal" and c.inflow.data == "exact"
+    c = parse("mesh: {dim: 2, cells: 8, boundary: open}\nform: {orientation: twisted}")
+    assert c.mesh.boundary == ["open", "open"] and c.mesh.open
+    assert c.mesh.mapping == "twisted_on_primal"  # the primal complex hosts the form
+    c = parse("mesh: {dim: 2, cells: 8, boundary: [periodic, open]}\nvelocity: {field: deformation}\n"
+              "inflow: {data: zero}")
+    assert c.mesh.boundary == ["periodic", "open"] and c.inflow.data == "zero"
+    assert Config.from_dict(yaml.safe_load(c.to_yaml())) == c
+    # Periodic grids keep the straight default for twisted forms (hosted on the dual complex).
+    assert parse("mesh: {dim: 2, cells: 8}\nform: {orientation: twisted}").mesh.mapping == "straight_on_primal"
+    with pytest.raises(ConfigError, match=r"^inflow\.data: exact needs a velocity field"):
+        parse("mesh: {dim: 2, cells: 8, boundary: open}\nvelocity: {field: deformation}")
 
 
 def test_time_methods_and_ssp_coefficients():
@@ -158,6 +187,12 @@ def configs_to_compare():
                             "velocity": {"field": "vortex", "params": {"axis": [1, 0, 0], "inner_radius": 0.1}}}),
         ("twisted_covectors", {"mesh": {"dim": 2, "cells": 8},
                                "form": {"bundle": "cotangent", "fiber_orientation": "twisted"}}),
+        ("open_rotation", {"mesh": {"dim": 2, "cells": 8, "boundary": "open"}, "form": {"degree": 2,
+                                                                                    "orientation": "twisted"},
+                           "velocity": {"field": "solid_body"}}),
+        ("open_one_axis", {"mesh": {"dim": 3, "cells": 6, "boundary": ["open", "periodic", "periodic"]},
+                           "form": {"degree": 1}, "inflow": {"data": "zero"},
+                           "velocity": {"field": "compressible", "params": {"axis": 1}}}),
         ("compressible_div_free", {"mesh": {"dim": 1, "cells": [8]}, "velocity": {"field": "compressible",
                                                                                   "params": {"epsilon": 0}},
                                    "discretization": {"reconstruction": "centered", "lie_form": "skew"}}),

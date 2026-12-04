@@ -308,6 +308,7 @@ public:
         }
     }
     bool steady() const override { return false; }
+    bool flow_known_at_all_times() const override { return false; }
     bool divergence_free() const override { return true; }
     Real max_speed(Real t) const override
     {
@@ -343,6 +344,7 @@ public:
         u[axis_] = U_ * (1 + eps_ * std::sin(2 * pi * box_.xi(x, axis_)));
     }
     bool steady() const override { return true; }
+    bool flow_known_at_all_times() const override { return false; }
     bool divergence_free() const override { return eps_ == 0; }
     Real max_speed(Real) const override { return std::abs(U_) * (1 + std::abs(eps_)); }
     /// @brief Time for every point to come back to where it started.
