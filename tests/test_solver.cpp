@@ -225,3 +225,58 @@ TEST(Solver, SolidBodyRotationConverges)
                 EXPECT_GT(r, want) << describe(c);
             }
 }
+
+TEST(Solver, TrivialBundleComponentsMatchScalarRuns)
+{
+    // Each component of a trivial bundle is advected on its own: its error
+    // equals that of the scalar run with the same initial data.
+    for (const char* recon : {"upwind", "weno5"}) {
+        Config c = base(2, 16);
+        c.form.degree = 1;
+        c.discretization.reconstruction = recon;
+        Config b = c;
+        b.form.bundle = "trivial";
+        b.form.rank = 2;
+        b.initial_condition.fiber = {{"sine", {}, {1, 0.5}}, {"gaussian", {{"width", {0.2}}}, {-1, 2}}};
+        const RunResult rb = run(b, PETSC_COMM_WORLD, false);
+        ASSERT_EQ(rb.last.fiber_l2_error.size(), 2u);
+        Real sum2 = 0;
+        for (int i = 0; i < 2; ++i) {
+            Config s = c;
+            s.initial_condition.profile = b.initial_condition.fiber[i].profile;
+            s.initial_condition.params = b.initial_condition.fiber[i].params;
+            s.initial_condition.components = b.initial_condition.fiber[i].components;
+            const RunResult rs = run(s, PETSC_COMM_WORLD, false);
+            EXPECT_NEAR(rb.last.fiber_l2_error[i], *rs.last.l2_error, 1e-12 * (1 + *rs.last.l2_error)) << recon;
+            sum2 += *rs.last.l2_error * *rs.last.l2_error;
+        }
+        EXPECT_NEAR(*rb.last.l2_error, std::sqrt(sum2), 1e-12);
+    }
+}
+
+TEST(Solver, VectorAndCovectorFormsConvergeInAVortex)
+{
+    // A Gaussian in the smooth (non-affine) part of a vortex, so the
+    // velocity-gradient term matters; second-order velocity interpolation
+    // and the second-order fiber term give second order with WENO5.
+    for (const char* bundle : {"tangent", "cotangent"})
+        for (int k : {0, 1}) {
+            Config c = base(2, 24);
+            c.velocity.field = "vortex";
+            c.velocity.params = {{"inner_radius", {0.1}}};
+            c.form.degree = k;
+            c.form.bundle = bundle;
+            c.form.rank = 2;
+            c.initial_condition.profile = "gaussian";
+            c.initial_condition.params = {{"center", {0.5, 0.7}}, {"width", {0.12}}};
+            c.initial_condition.fiber = {{"gaussian", c.initial_condition.params, {}},
+                                         {"gaussian", {{"center", {0.52, 0.7}}, {"width", {0.11}}}, {}}};
+            c.discretization.reconstruction = "weno5";
+            c.time.method = "ssprk104";
+            c.time.cfl = 0.2;
+            c.time.final_time = 0.25;
+            const Real r = rate(c, 24);
+            report(c, r);
+            EXPECT_GT(r, 1.8) << bundle << " k=" << k;
+        }
+}

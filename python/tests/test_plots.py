@@ -108,3 +108,15 @@ def test_3d_solution_screenshot(tmp_path):
     except Exception as e:  # no off-screen rendering (libosmesa6 / libegl1) on this machine
         pytest.skip(f"pyvista cannot render off screen: {e}")
     assert (tmp_path / "s.png").stat().st_size > 0
+
+
+@examples
+def test_bundle_plots_have_one_row_per_component(tmp_path):
+    run_dir = Path(EXAMPLES) / "vortex_vectors_2d"
+    fig = plots.plot_solution(run_dir)
+    titles = [ax.get_title(loc="left") for ax in fig.axes if ax.get_label() != "<colorbar>"]
+    assert titles == [f"{p}, component {c}" for c in (0, 1) for p in ("solution", "exact", "solution − exact")]
+    fig = plots.plot_diagnostics(run_dir)
+    labels = [line.get_label() for line in fig.axes[0].get_lines()]
+    assert "L2, component 0" in labels and "L2, component 1" in labels
+    assert cli.main(["plot", str(run_dir), "-o", str(tmp_path / "p.png")]) == 0

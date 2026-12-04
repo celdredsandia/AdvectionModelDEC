@@ -134,12 +134,18 @@ ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs pyth
   sweeps and studies; series take the fixed palette `plots.SERIES` in
   order. Observed orders are checked by `python/tests/test_convergence.py`;
   a change that lowers one is a regression, not a tolerance to loosen.
-- **Diagnostics.** Errors against exact solutions (L1, L2, L∞), mass and
+- **Diagnostics.** Errors against exact solutions (L1, L2, L∞; per fiber
+  component too for bundles), mass and
   energy, and for scalars (0-forms) and densities (n-forms) the min, max,
-  undershoot and overshoot. They are computed in C++ and written to the
+  undershoot and overshoot (per component for trivial bundles). They are computed in C++ and written to the
   time series, not recomputed in Python.
-- **Scalar forms first.** Bundle-valued forms are a later milestone (see
-  `TODO.md`). Do not add bundle support to the advected form before then.
+- **Bundle-valued forms** (`form.bundle`: trivial, tangent, cotangent) go
+  through the same `declib::LieDerivative`, which adds the velocity-gradient
+  term for tangent and cotangent fibers (global Cartesian frame). Exact
+  solutions pull each fiber component back and apply the fiber map
+  (identity, J⁻¹, Jᵀ) in `InitialCondition::exact`. Velocities used with
+  tangent or cotangent fibers must be periodic and smooth (`solid_body` is
+  rejected for them; use `vortex`).
 
 ## Conventions
 

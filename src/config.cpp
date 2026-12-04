@@ -103,6 +103,22 @@ void validate(Config& c)
 
     if (c.form.degree < 0 || c.form.degree > m.dim) fail("form.degree", "must be between 0 and mesh.dim");
     one_of(c.form.orientation, "form.orientation", {"straight", "twisted"});
+    {
+        auto& f = c.form;
+        one_of(f.bundle, "form.bundle", {"scalar", "trivial", "tangent", "cotangent"});
+        one_of(f.fiber_orientation, "form.fiber_orientation", {"straight", "twisted"});
+        if (f.fiber_orientation == "twisted" && f.bundle != "cotangent")
+            fail("form.fiber_orientation", "only cotangent fibers may be twisted");
+        if (f.bundle == "trivial") {
+            if (f.rank < 1) fail("form.rank", "a trivial bundle needs a rank of at least 1");
+            if (f.rank > 9) fail("form.rank", "must be at most 9");
+        } else {
+            const int r = f.bundle == "scalar" ? 1 : m.dim;
+            if (f.rank != 0 && f.rank != r)
+                fail("form.rank", "a " + f.bundle + " bundle has rank " + std::to_string(r));
+            f.rank = r;
+        }
+    }
 
     one_of(c.velocity.representation, "velocity.representation", {"flux", "vector"});
 
@@ -137,7 +153,17 @@ void validate(Config& c)
     const auto X = make_velocity(c.velocity, m.dim, m.lengths, m.origin);
     if (c.discretization.lie_form == "skew" && !(X->steady() && X->divergence_free()))
         fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field");
-    (void)make_initial_condition(c.initial_condition, m.dim, c.form.degree, m.lengths, m.origin);
+    if (c.velocity.field == "solid_body" && (c.form.bundle == "tangent" || c.form.bundle == "cotangent"))
+        fail("velocity.field", "solid_body is not periodic, and the jump of its gradient at the box boundary makes "
+                               "tangent and cotangent advection unstable; use vortex");
+    if (c.discretization.lie_form == "skew" && c.form.bundle != "scalar" && c.form.bundle != "trivial")
+        fail("discretization.lie_form", "skew needs a scalar or trivial bundle");
+    auto& ic = c.initial_condition;
+    if (!ic.fiber.empty() && static_cast<int>(ic.fiber.size()) != c.form.rank)
+        fail("initial_condition.fiber", "needs one entry per fiber component (form.rank = " +
+                                            std::to_string(c.form.rank) + ")");
+    (void)make_profile(ic.profile, ic.params, m.dim, m.lengths, m.origin);
+    (void)make_initial_condition(c.initial_condition, c.form, m.dim, m.lengths, m.origin);
 }
 
 std::string list(const std::vector<Real>& v)
@@ -177,9 +203,12 @@ Config parse_config(const std::string& yaml)
     if (mesh["cells"] && mesh["cells"].IsScalar()) c.mesh.cells.assign(c.mesh.dim, c.mesh.cells.at(0));
 
     if (const auto f = root["form"]) {
-        check_keys(f, "form", {"degree", "orientation"});
+        check_keys(f, "form", {"degree", "orientation", "bundle", "rank", "fiber_orientation"});
         read(f, "degree", "form", c.form.degree);
         read(f, "orientation", "form", c.form.orientation);
+        read(f, "bundle", "form", c.form.bundle);
+        read(f, "rank", "form", c.form.rank);
+        read(f, "fiber_orientation", "form", c.form.fiber_orientation);
     }
     if (const auto v = root["velocity"]) {
         check_keys(v, "velocity", {"field", "representation", "params"});
@@ -188,10 +217,29 @@ Config parse_config(const std::string& yaml)
         c.velocity.params = read_params(v["params"], "velocity.params");
     }
     if (const auto ic = root["initial_condition"]) {
-        check_keys(ic, "initial_condition", {"profile", "params", "components"});
-        read(ic, "profile", "initial_condition", c.initial_condition.profile);
-        c.initial_condition.params = read_params(ic["params"], "initial_condition.params");
-        read_list(ic, "components", "initial_condition", c.initial_condition.components);
+        check_keys(ic, "initial_condition", {"profile", "params", "components", "fiber"});
+        auto& out = c.initial_condition;
+        read(ic, "profile", "initial_condition", out.profile);
+        out.params = read_params(ic["params"], "initial_condition.params");
+        read_list(ic, "components", "initial_condition", out.components);
+        if (const auto fib = ic["fiber"]) {
+            if (!fib.IsSequence()) fail("initial_condition.fiber", "expected a list");
+            for (std::size_t i = 0; i < fib.size(); ++i) {
+                const std::string where = "initial_condition.fiber[" + std::to_string(i) + "]";
+                const auto e = fib[i];
+                check_keys(e, where, {"profile", "params", "components"});
+                FiberComponentConfig fc{out.profile, out.params, out.components};
+                read(e, "profile", where, fc.profile);
+                // Parameters belong to a profile: an entry with its own profile does not take them.
+                if (fc.profile != out.profile) fc.params.clear();
+                if (e["params"]) fc.params = read_params(e["params"], where + ".params");
+                if (e["components"]) {
+                    fc.components.clear();
+                    read_list(e, "components", where, fc.components);
+                }
+                out.fiber.push_back(fc);
+            }
+        }
     }
     if (const auto d = root["discretization"]) {
         check_keys(d, "discretization", {"reconstruction", "weno_epsilon", "velocity_order", "lie_form"});
@@ -257,7 +305,9 @@ std::string to_yaml(const Config& c)
     s << "name: \"" << c.name << "\"\n";
     s << "mesh:\n  dim: " << c.mesh.dim << "\n  cells: " << list(cells) << "\n  lengths: " << list(c.mesh.lengths)
       << "\n  origin: " << list(c.mesh.origin) << "\n  mapping: " << c.mesh.mapping << "\n";
-    s << "form:\n  degree: " << c.form.degree << "\n  orientation: " << c.form.orientation << "\n";
+    s << "form:\n  degree: " << c.form.degree << "\n  orientation: " << c.form.orientation
+      << "\n  bundle: " << c.form.bundle << "\n  rank: " << c.form.rank
+      << "\n  fiber_orientation: " << c.form.fiber_orientation << "\n";
     s << "velocity:\n  field: " << c.velocity.field << "\n  representation: " << c.velocity.representation
       << "\n  params:";
     params(c.velocity.params, "    ");
@@ -265,6 +315,14 @@ std::string to_yaml(const Config& c)
     params(c.initial_condition.params, "    ");
     if (!c.initial_condition.components.empty())
         s << "  components: " << list(c.initial_condition.components) << "\n";
+    if (!c.initial_condition.fiber.empty()) {
+        s << "  fiber:\n";
+        for (const auto& f : c.initial_condition.fiber) {
+            s << "    - profile: " << f.profile << "\n      params:";
+            params(f.params, "        ");
+            if (!f.components.empty()) s << "      components: " << list(f.components) << "\n";
+        }
+    }
     s << "discretization:\n  reconstruction: " << c.discretization.reconstruction
       << "\n  weno_epsilon: " << c.discretization.weno_epsilon
       << "\n  velocity_order: " << c.discretization.velocity_order << "\n  lie_form: " << c.discretization.lie_form

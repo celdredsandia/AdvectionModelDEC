@@ -1,6 +1,7 @@
 #include "advectiondec/diagnostics.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <stdexcept>
 
@@ -18,13 +19,32 @@ namespace {
 declib::Form unit_cochain(const declib::FormSpace& space, int dim)
 {
     const int k = space.type().degree;
-    const std::size_t count = index_sets(dim, k).size();
+    const std::size_t count = index_sets(dim, k).size() * space.type().bundle.rank();
     const auto kind = k == 1 && dim == 2 ? declib::FieldKind::OneForm : declib::FieldKind::Components;
     return space.from_function(
         [count](std::span<const Real>, std::span<declib::Scalar> v) {
             for (std::size_t I = 0; I < count; ++I) v[I] = 1;
         },
         kind);
+}
+
+// Per fiber component c: sum (op = 0), or max (op = 1) over the owned entries i = c mod r.
+std::vector<Real> by_component(const declib::Form& f, int r, int op)
+{
+    std::vector<Real> out(r, op == 1 ? -std::numeric_limits<Real>::infinity() : Real(0));
+    const PetscScalar* a;
+    PetscInt n;
+    ADV_PETSC(VecGetLocalSize(f.global_vec(), &n));
+    ADV_PETSC(VecGetArrayRead(f.global_vec(), &a));
+    for (PetscInt i = 0; i < n; ++i) {
+        const Real v = PetscRealPart(a[i]);
+        Real& o = out[i % r];
+        o = op == 1 ? std::max(o, v) : o + v;
+    }
+    ADV_PETSC(VecRestoreArrayRead(f.global_vec(), &a));
+    MPI_Comm comm = PetscObjectComm(reinterpret_cast<PetscObject>(f.global_vec()));
+    MPI_Allreduce(MPI_IN_PLACE, out.data(), r, MPIU_REAL, op == 1 ? MPI_MAX : MPI_SUM, comm);
+    return out;
 }
 
 // |sigma*| per cell. A dual cell is stored on the stratum of the primal cell
@@ -73,12 +93,26 @@ Diagnostics::Diagnostics(const Problem& problem, const declib::Form& initial)
     }
     const int k = problem.config.form.degree;
     top_degree_ = k == problem.dim;
-    bounded_ = k == 0 || top_degree_;
+    // Each component of a trivial bundle is advected like a scalar, so it keeps its own bounds;
+    // the fiber transform of the tangent and cotangent bundles mixes components.
+    const auto kind = problem.space->type().bundle.kind();
+    bounded_ = (k == 0 || top_degree_) && (kind == declib::BundleKind::Scalar || kind == declib::BundleKind::Trivial);
     if (bounded_) {
         const declib::Form d = density(initial);
-        ADV_PETSC(VecMin(d.global_vec(), nullptr, &min0_));
-        ADV_PETSC(VecMax(d.global_vec(), nullptr, &max0_));
+        min0_ = component_min(d);
+        max0_ = component_max(d);
     }
+}
+
+std::vector<Real> Diagnostics::component_max(const declib::Form& f) const { return by_component(f, problem_.rank, 1); }
+
+std::vector<Real> Diagnostics::component_min(const declib::Form& f) const
+{
+    declib::Form g = f.copy();
+    g.scale(-1);
+    auto m = by_component(g, problem_.rank, 1);
+    for (auto& v : m) v = -v;
+    return m;
 }
 
 declib::Form Diagnostics::density(const declib::Form& u) const
@@ -124,27 +158,39 @@ DiagnosticsRow Diagnostics::compute(const declib::Form& u, int step, Real t, Rea
         r.l1_error = n1;
         r.l2_error = std::sqrt(std::max<Real>(0, dot(e, we)));
         r.linf_error = ninf;
+        if (problem_.rank > 1) {
+            declib::Form t = e.copy();
+            ADV_PETSC(VecPointwiseMult(t.global_vec(), e.global_vec(), dual_measure_.global_vec()));
+            ADV_PETSC(VecAbs(t.global_vec()));
+            r.fiber_l1_error = by_component(t, problem_.rank, 0);
+            ADV_PETSC(VecPointwiseMult(t.global_vec(), e.global_vec(), we.global_vec()));
+            r.fiber_l2_error = by_component(t, problem_.rank, 0);
+            for (auto& v : r.fiber_l2_error) v = std::sqrt(std::max<Real>(0, v));
+            ADV_PETSC(VecAbs(de.global_vec()));
+            r.fiber_linf_error = by_component(de, problem_.rank, 1);
+        }
     }
 
     if (bounded_) {
-        Real lo, hi;
-        ADV_PETSC(VecMin(du.global_vec(), nullptr, &lo));
-        ADV_PETSC(VecMax(du.global_vec(), nullptr, &hi));
-        r.min = lo;
-        r.max = hi;
-        std::optional<std::pair<Real, Real>> ref;
+        // Per fiber component; the row holds the extremes and the worst violation over components.
+        const auto lo = component_min(du), hi = component_max(du);
+        r.min = *std::min_element(lo.begin(), lo.end());
+        r.max = *std::max_element(hi.begin(), hi.end());
+        std::optional<std::pair<std::vector<Real>, std::vector<Real>>> ref;
         if (!top_degree_ || problem_.velocity->divergence_free()) {
             ref = std::pair{min0_, max0_};
         } else if (ex) {
             const declib::Form dex = density(*ex);
-            Real a, b;
-            ADV_PETSC(VecMin(dex.global_vec(), nullptr, &a));
-            ADV_PETSC(VecMax(dex.global_vec(), nullptr, &b));
-            ref = std::pair{a, b};
+            ref = std::pair{component_min(dex), component_max(dex)};
         }
         if (ref) {
-            r.undershoot = std::max<Real>(0, ref->first - lo);
-            r.overshoot = std::max<Real>(0, hi - ref->second);
+            Real under = 0, over = 0;
+            for (int c = 0; c < problem_.rank; ++c) {
+                under = std::max(under, ref->first[c] - lo[c]);
+                over = std::max(over, hi[c] - ref->second[c]);
+            }
+            r.undershoot = under;
+            r.overshoot = over;
         }
     }
     return r;

@@ -24,6 +24,16 @@ std::string label_of(unsigned axes)
     return s;
 }
 
+declib::Bundle bundle_of(const FormConfig& f, int dim)
+{
+    if (f.bundle == "trivial") return f.rank == 1 ? declib::Bundle::scalar() : declib::Bundle::trivial(f.rank);
+    if (f.bundle == "tangent") return declib::Bundle::tangent(dim);
+    if (f.bundle == "cotangent")
+        return declib::Bundle::cotangent(dim, f.fiber_orientation == "twisted" ? declib::Orientation::Twisted
+                                                                               : declib::Orientation::Straight);
+    return declib::Bundle::scalar();
+}
+
 template <int Dim>
 void build_grid(Problem& p, MPI_Comm comm)
 {
@@ -45,7 +55,7 @@ void build_grid(Problem& p, MPI_Comm comm)
                                                           : declib::GridMapping::straight_on_primal();
     p.manifold = declib::DiscreteManifold::create(topo, geom, mapping);
     const auto o = p.config.form.orientation == "twisted" ? declib::Orientation::Twisted : declib::Orientation::Straight;
-    p.space = p.manifold->space(p.config.form.degree, o);
+    p.space = p.manifold->space(declib::FormType{p.config.form.degree, o, bundle_of(p.config.form, Dim)});
     for (const auto& s : topo->strata(p.space->cells())) p.strata.push_back({s.location, s.axes, label_of(s.axes)});
     for (int a = 0; a < Dim; ++a) p.spacing.push_back(geom->spacing(a));
 }
@@ -82,8 +92,9 @@ Problem make_problem(const Config& config, MPI_Comm comm)
         p.velocity_kind = declib::FieldKind::Components;
     }
     p.velocity = make_velocity(config.velocity, n, config.mesh.lengths, config.mesh.origin);
-    p.initial = make_initial_condition(config.initial_condition, n, config.form.degree, config.mesh.lengths,
+    p.initial = make_initial_condition(config.initial_condition, config.form, n, config.mesh.lengths,
                                        config.mesh.origin);
+    p.rank = p.space->type().bundle.rank();
     return p;
 }
 

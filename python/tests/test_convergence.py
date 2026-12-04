@@ -17,6 +17,7 @@ from advectiondec_tools.convergence import (
     write_convergence,
     write_study,
 )
+from advectiondec_tools.io import read_diagnostics
 from advectiondec_tools.runner import find_runs, run_all
 from advectiondec_tools.sweep import SweepError
 
@@ -180,6 +181,24 @@ def test_orders_3d_two_form(advect, tmp_path):
             "time": {"method": "ssprk33", "cfl": 0.3, "final_time": 0.1}, "output": {"diagnostics_every": 1000}}
     (s,) = converge(advect, tmp_path, base, None, [8, 16, 32]).studies
     assert s.order("l2") == pytest.approx(2, abs=0.2)
+
+
+def test_bundles_reach_the_orders_of_their_components(advect, tmp_path):
+    # Milestone 5's criterion: bundle-valued 1-forms in 2D (translated, two different components)
+    # converge at the scalar orders, and the per-component errors are written.
+    base = {"mesh": {"dim": 2}, "form": {"degree": 1, "rank": 2},
+            "initial_condition": {"profile": "sine", "fiber": [{"params": {"wavenumbers": [1, 1]}},
+                                                              {"params": {"wavenumbers": [1, -1]}}]},
+            "time": {"method": "ssprk104", "cfl": 0.2, "final_time": 0.25}, "output": {"diagnostics_every": 1000}}
+    conv = converge(advect, tmp_path, base,
+                    {"form.bundle": ["trivial", "tangent", "cotangent"],
+                     "discretization.reconstruction": ["centered", "weno5"]}, [16, 32, 64])
+    for s in conv.studies:
+        r = s.labels["discretization.reconstruction"]
+        assert s.order("l2") >= EXPECTED[r] - 0.25, s.name
+    run_dir = next((tmp_path / "runs").glob("*cells-64"))
+    d = read_diagnostics(run_dir)
+    assert d["l2_error"][-1] == pytest.approx(np.hypot(d["l2_error_fiber0"][-1], d["l2_error_fiber1"][-1]))
 
 
 def test_errors_against_the_finest_level(advect, tmp_path):

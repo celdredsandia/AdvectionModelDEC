@@ -28,8 +28,9 @@ struct StratumInfo {
 struct Problem {
     Config config;                                            ///< The validated config.
     int dim = 0;                                              ///< Grid dimension.
+    int rank = 1;                                             ///< Fiber rank of the advected form (1 for scalars).
     std::shared_ptr<const declib::DiscreteManifold> manifold; ///< Grid, mapping and geometry.
-    declib::SpacePtr space;                                   ///< Space of the advected k-forms.
+    declib::SpacePtr space;                                   ///< Space of the advected k-forms (bundle-valued if configured).
     declib::SpacePtr velocity_space;                          ///< Space holding X.
     declib::FieldKind velocity_kind;                          ///< How X is read into velocity_space.
     std::shared_ptr<const declib::ExtrusionScheme> scheme;    ///< Interior product scheme.
@@ -51,13 +52,6 @@ struct Problem {
 /// @brief Build the problem for @p config on @p comm.
 [[nodiscard]] Problem make_problem(const Config& config, MPI_Comm comm);
 
-/**
- * @brief The right-hand side \f$F(\alpha, t) = -L_{X(t)} \alpha\f$.
- *
- * Uses DecLib's composed Cartan form, `declib::LieDerivative`, for every
- * reconstruction. For a time-dependent velocity the velocity form is
- * refreshed at each evaluation time.
- */
 /**
  * @brief The right-hand side \f$F(\alpha, t) = -L_{X(t)} \alpha\f$.
  *

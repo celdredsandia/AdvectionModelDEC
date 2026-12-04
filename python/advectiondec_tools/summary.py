@@ -12,7 +12,9 @@ per run in each dataset:
   a number, otherwise the option labels (strings);
 - ``initial/<column>`` and ``final/<column>``: the first and last rows of
   the run's diagnostics (``l2_error``, ``mass``, ``undershoot``, ...; see
-  ``include/advectiondec/output.hpp``), NaN where unknown.
+  ``include/advectiondec/output.hpp``), NaN where unknown. Runs of
+  bundle-valued forms add the per-component errors ``l2_error_fiber0``,
+  ...; runs without them hold NaN there.
 
 :func:`read_summary` reads it back as a :class:`Summary`.
 """
@@ -158,10 +160,14 @@ def write_summary(
         for k in info:
             if k in attrs:
                 info[k][i] = attrs[k]
-        for c in COLUMNS:
-            if c in diag and len(diag[c]):
+        for c in diag:
+            if c not in initial:  # per-component columns of bundle-valued runs
+                initial[c], final[c] = np.full(n, np.nan), np.full(n, np.nan)
+            if len(diag[c]):
                 initial[c][i] = diag[c][0]
                 final[c][i] = diag[c][-1]
+    order = [*COLUMNS, *sorted(c for c in initial if c not in COLUMNS)]
+    initial, final = {c: initial[c] for c in order}, {c: final[c] for c in order}
 
     path.parent.mkdir(parents=True, exist_ok=True)
     text = h5py.string_dtype()

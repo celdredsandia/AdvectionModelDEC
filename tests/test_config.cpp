@@ -129,3 +129,38 @@ TEST(Config, RejectsInvalidValues)
                  ConfigError);
     EXPECT_THROW((void)parse_config("not: [valid"), ConfigError);
 }
+
+TEST(Config, BundlesAndFiberInitialConditions)
+{
+    const Config c = parse_config(R"(
+mesh: {dim: 2, cells: 8}
+form: {degree: 1, bundle: trivial, rank: 3}
+initial_condition:
+  profile: sine
+  params: {wavenumbers: [1, 2]}
+  components: [1, 0]
+  fiber:
+    - {}
+    - {components: [0, 1]}
+    - {profile: gaussian, params: {width: 0.2}}
+)");
+    EXPECT_EQ(c.form.rank, 3);
+    ASSERT_EQ(c.initial_condition.fiber.size(), 3u);
+    // Entries take what they leave out, but not the parameters of another profile.
+    EXPECT_EQ(c.initial_condition.fiber[0].params.at("wavenumbers"), (std::vector<Real>{1, 2}));
+    EXPECT_EQ(c.initial_condition.fiber[1].components, (std::vector<Real>{0, 1}));
+    EXPECT_EQ(c.initial_condition.fiber[2].profile, "gaussian");
+    EXPECT_EQ(c.initial_condition.fiber[2].params.count("wavenumbers"), 0u);
+    EXPECT_EQ(c.initial_condition.fiber[2].components, (std::vector<Real>{1, 0}));
+    const Config d = parse_config(to_yaml(c));
+    EXPECT_EQ(to_yaml(d), to_yaml(c));
+    // The rank of the tangent and cotangent bundles is filled in.
+    EXPECT_EQ(parse_config("mesh: {dim: 3, cells: 8}\nform: {bundle: tangent}").form.rank, 3);
+    EXPECT_EQ(parse_config("mesh: {dim: 3, cells: 8}").form.rank, 1);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8}\nform: {bundle: trivial}"), ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8}\nform: {bundle: trivial, rank: 2}\n"
+                                    "initial_condition: {fiber: [{}]}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8}\nform: {bundle: tangent}\nvelocity: {field: solid_body}"),
+                 ConfigError);
+}

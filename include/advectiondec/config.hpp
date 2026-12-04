@@ -39,10 +39,18 @@ struct MeshConfig {
     std::string mapping = "straight_on_primal";   ///< `straight_on_primal` or `twisted_on_primal`.
 };
 
-/// @brief The advected form: a scalar k-form.
+/// @brief The advected form: a k-form, scalar or valued in a vector bundle.
 struct FormConfig {
     int degree = 0;                       ///< k, from 0 to dim.
     std::string orientation = "straight"; ///< `straight` or `twisted`.
+    /// `scalar`, `trivial` (R^rank-valued, advected componentwise), `tangent` (vector-valued) or
+    /// `cotangent` (covector-valued). Fibers use the global Cartesian frame.
+    std::string bundle = "scalar";
+    /// Fiber rank: required for `trivial`; 1 for `scalar` and dim for `tangent` and `cotangent`,
+    /// which is what the validated config holds.
+    int rank = 0;
+    /// Orientation of the fiber elements: `twisted` only for `cotangent`.
+    std::string fiber_orientation = "straight";
 };
 
 /// @brief The advecting velocity field.
@@ -52,11 +60,26 @@ struct VelocityConfig {
     Params params;                       ///< Field parameters.
 };
 
-/// @brief The initial k-form \f$\alpha_0 = f(x) \sum_I c_I\, dx^I\f$.
-struct InitialConditionConfig {
-    std::string profile = "sine"; ///< Name of the scalar profile f, see make_profile().
+/// @brief One fiber component of a bundle-valued initial condition: \f$f(x) \sum_I c_I\, dx^I\f$.
+struct FiberComponentConfig {
+    std::string profile;          ///< Name of the scalar profile f, see make_profile().
     Params params;                ///< Profile parameters.
-    std::vector<Real> components; ///< Coefficients \f$c_I\f$, one per basis k-form; default all 1.
+    std::vector<Real> components; ///< Coefficients \f$c_I\f$, one per basis k-form; empty means all 1.
+};
+
+/**
+ * @brief The initial k-form \f$\alpha_0 = f(x) \sum_I c_I\, dx^I\f$.
+ *
+ * For a bundle of rank r, every fiber component is this form unless `fiber`
+ * lists r entries; each entry takes the keys it leaves out from here (but not
+ * `params` when it names a different profile), and the validated config holds
+ * every entry in full.
+ */
+struct InitialConditionConfig {
+    std::string profile = "sine";            ///< Name of the scalar profile f, see make_profile().
+    Params params;                           ///< Profile parameters.
+    std::vector<Real> components;            ///< Coefficients \f$c_I\f$, one per basis k-form; default all 1.
+    std::vector<FiberComponentConfig> fiber; ///< Per fiber component, for bundles; empty means all the same.
 };
 
 /// @brief The interior product scheme.

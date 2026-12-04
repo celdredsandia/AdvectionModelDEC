@@ -13,7 +13,9 @@
  *     snapshot otherwise);
  *   - the group `/diagnostics` with one dataset per DiagnosticsRow column
  *     (`step`, `time`, `dt`, `l1_error`, `l2_error`, `linf_error`,
- *     `l2_norm`, `mass`, `min`, `max`, `undershoot`, `overshoot`), each of
+ *     `l2_norm`, `mass`, `min`, `max`, `undershoot`, `overshoot`; for a
+ *     bundle of rank r > 1 also `l1_error_fiber<c>`, `l2_error_fiber<c>` and
+ *     `linf_error_fiber<c>` for c = 0..r-1), each of
  *     shape (rows, 1), with NaN where a value is unknown, and, once the run
  *     has finished, the attributes `complete` (1), `steps`, `ranks`,
  *     `wall_time` (seconds from the start of the run to its last step),

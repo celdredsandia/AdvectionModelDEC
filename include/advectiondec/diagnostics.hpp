@@ -16,6 +16,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <declib/forms/form.hpp>
 
@@ -37,6 +38,10 @@ struct DiagnosticsRow {
     std::optional<Real> max;          ///< Maximum density.
     std::optional<Real> undershoot;   ///< How far min falls below the reference minimum (0 if not).
     std::optional<Real> overshoot;    ///< How far max rises above the reference maximum (0 if not).
+    /// Per fiber component, for bundles of rank above 1 when the exact solution is known: the
+    /// errors of each component (the totals above are the norms of the fiber: l1 sums the
+    /// components, l2 is the root of the sum of squares, linf the largest).
+    std::vector<Real> fiber_l1_error, fiber_l2_error, fiber_linf_error;
 };
 
 /**
@@ -47,6 +52,12 @@ struct DiagnosticsRow {
  * For densities in a compressible flow the initial bounds do not hold, so the
  * reference is the exact solution's bounds at that time, and the undershoot
  * and overshoot are left empty when the exact solution is unknown.
+ *
+ * For bundle-valued forms every quantity covers all fiber components. Bounds
+ * are tracked per component for trivial bundles (each component is a
+ * transported scalar or density); the row holds the extremes and the largest
+ * violation over components. Tangent and cotangent fibers mix under the
+ * flow, so they have no bounds.
  */
 class Diagnostics {
 public:
@@ -61,6 +72,8 @@ public:
 
 private:
     [[nodiscard]] declib::Form density(const declib::Form& u) const;
+    [[nodiscard]] std::vector<Real> component_min(const declib::Form& f) const;
+    [[nodiscard]] std::vector<Real> component_max(const declib::Form& f) const;
 
     const Problem& problem_;
     declib::Form measure_; // signed cell measures
@@ -70,7 +83,7 @@ private:
     declib::Form weight_;       // |sigma*| / |sigma|
     bool bounded_;     // scalars and densities
     bool top_degree_;
-    Real min0_ = 0, max0_ = 0;
+    std::vector<Real> min0_, max0_; // per fiber component
 };
 
 } // namespace advectiondec

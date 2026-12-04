@@ -26,6 +26,7 @@ __all__ = [
     "Config",
     "ConfigError",
     "DiscretizationConfig",
+    "FiberComponentConfig",
     "FormConfig",
     "InitialConditionConfig",
     "MeshConfig",
@@ -50,7 +51,8 @@ ORIENTATIONS = ("straight", "twisted")
 REPRESENTATIONS = ("flux", "vector")
 RECONSTRUCTIONS = ("centered", "upwind", "weno3", "weno5")
 LIE_FORMS = ("cartan", "skew")
-VELOCITY_FIELDS = ("constant", "solid_body", "deformation", "compressible")
+VELOCITY_FIELDS = ("constant", "solid_body", "vortex", "deformation", "compressible")
+BUNDLES = ("scalar", "trivial", "tangent", "cotangent")
 PROFILES = ("sine", "gaussian", "cosine_bell", "box")
 IMPLICIT_METHODS = ("implicit_midpoint", "crank_nicolson", "sdirk2", "sdirk3")
 
@@ -197,10 +199,19 @@ class MeshConfig:
 
 @dataclass
 class FormConfig:
-    """The advected scalar k-form."""
+    """The advected k-form, scalar or valued in a vector bundle (global Cartesian frame).
+
+    ``bundle`` is ``scalar``, ``trivial`` (``rank`` components, advected one by
+    one), ``tangent`` or ``cotangent`` (rank ``dim``). ``rank`` is required for
+    ``trivial`` and filled in for the others; only cotangent fibers may be
+    ``twisted``.
+    """
 
     degree: int = 0
     orientation: str = "straight"
+    bundle: str = "scalar"
+    rank: int = 0
+    fiber_orientation: str = "straight"
 
 
 @dataclass
@@ -213,12 +224,28 @@ class VelocityConfig:
 
 
 @dataclass
-class InitialConditionConfig:
-    """The initial k-form ``f(x) sum_I c_I dx^I``."""
+class FiberComponentConfig:
+    """One fiber component of a bundle-valued initial condition, ``f(x) sum_I c_I dx^I``."""
 
     profile: str = "sine"
     params: Params = _field(default_factory=dict)
     components: list[float] = _field(default_factory=list)
+
+
+@dataclass
+class InitialConditionConfig:
+    """The initial k-form ``f(x) sum_I c_I dx^I``.
+
+    For a bundle of rank r every fiber component is this form, unless
+    ``fiber`` lists r entries. Each entry takes the keys it leaves out from
+    here (but not ``params`` when it names a different profile); the
+    validated config holds every entry in full.
+    """
+
+    profile: str = "sine"
+    params: Params = _field(default_factory=dict)
+    components: list[float] = _field(default_factory=list)
+    fiber: list[FiberComponentConfig] = _field(default_factory=list)
 
 
 @dataclass
@@ -308,11 +335,17 @@ class Config:
         if "mapping" in m:
             c.mesh.mapping = _string(m["mapping"], "mesh.mapping")
 
-        f = _mapping(root.get("form"), "form", ("degree", "orientation"))
+        f = _mapping(root.get("form"), "form", ("degree", "orientation", "bundle", "rank", "fiber_orientation"))
         if "degree" in f:
             c.form.degree = _integer(f["degree"], "form.degree")
         if "orientation" in f:
             c.form.orientation = _string(f["orientation"], "form.orientation")
+        if "bundle" in f:
+            c.form.bundle = _string(f["bundle"], "form.bundle")
+        if "rank" in f:
+            c.form.rank = _integer(f["rank"], "form.rank")
+        if "fiber_orientation" in f:
+            c.form.fiber_orientation = _string(f["fiber_orientation"], "form.fiber_orientation")
 
         v = _mapping(root.get("velocity"), "velocity", ("field", "representation", "params"))
         if "field" in v:
@@ -321,12 +354,30 @@ class Config:
             c.velocity.representation = _string(v["representation"], "velocity.representation")
         c.velocity.params = _params(v.get("params"), "velocity.params")
 
-        ic = _mapping(root.get("initial_condition"), "initial_condition", ("profile", "params", "components"))
+        ic = _mapping(root.get("initial_condition"), "initial_condition",
+                      ("profile", "params", "components", "fiber"))
+        out = c.initial_condition
         if "profile" in ic:
-            c.initial_condition.profile = _string(ic["profile"], "initial_condition.profile")
-        c.initial_condition.params = _params(ic.get("params"), "initial_condition.params")
+            out.profile = _string(ic["profile"], "initial_condition.profile")
+        out.params = _params(ic.get("params"), "initial_condition.params")
         if "components" in ic:
-            c.initial_condition.components = _list(ic["components"], "initial_condition.components", _number)
+            out.components = _list(ic["components"], "initial_condition.components", _number)
+        if "fiber" in ic:
+            if not isinstance(ic["fiber"], list):
+                _fail("initial_condition.fiber", "expected a list")
+            for i, entry in enumerate(ic["fiber"]):
+                where = f"initial_condition.fiber[{i}]"
+                e = _mapping(entry, where, ("profile", "params", "components"))
+                fc = FiberComponentConfig(out.profile, dict(out.params), list(out.components))
+                if "profile" in e:
+                    fc.profile = _string(e["profile"], f"{where}.profile")
+                if fc.profile != out.profile:
+                    fc.params = {}
+                if "params" in e:
+                    fc.params = _params(e["params"], f"{where}.params")
+                if "components" in e:
+                    fc.components = _list(e["components"], f"{where}.components", _number)
+                out.fiber.append(fc)
 
         dd = _mapping(
             root.get("discretization"),
@@ -404,6 +455,21 @@ class Config:
         if not 0 <= self.form.degree <= m.dim:
             _fail("form.degree", "must be between 0 and mesh.dim")
         _one_of(self.form.orientation, "form.orientation", ORIENTATIONS)
+        f = self.form
+        _one_of(f.bundle, "form.bundle", BUNDLES)
+        _one_of(f.fiber_orientation, "form.fiber_orientation", ORIENTATIONS)
+        if f.fiber_orientation == "twisted" and f.bundle != "cotangent":
+            _fail("form.fiber_orientation", "only cotangent fibers may be twisted")
+        if f.bundle == "trivial":
+            if f.rank < 1:
+                _fail("form.rank", "a trivial bundle needs a rank of at least 1")
+            if f.rank > 9:
+                _fail("form.rank", "must be at most 9")
+        else:
+            r = 1 if f.bundle == "scalar" else m.dim
+            if f.rank not in (0, r):
+                _fail("form.rank", f"a {f.bundle} bundle has rank {r}")
+            f.rank = r
         _one_of(self.velocity.representation, "velocity.representation", REPRESENTATIONS)
 
         d = self.discretization
@@ -442,6 +508,14 @@ class Config:
         steady, divergence_free = self._validate_velocity()
         if d.lie_form == "skew" and not (steady and divergence_free):
             _fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field")
+        if self.velocity.field == "solid_body" and f.bundle in ("tangent", "cotangent"):
+            _fail("velocity.field", "solid_body is not periodic, and the jump of its gradient at the box boundary "
+                                    "makes tangent and cotangent advection unstable; use vortex")
+        if d.lie_form == "skew" and f.bundle not in ("scalar", "trivial"):
+            _fail("discretization.lie_form", "skew needs a scalar or trivial bundle")
+        ic = self.initial_condition
+        if ic.fiber and len(ic.fiber) != f.rank:
+            _fail("initial_condition.fiber", f"needs one entry per fiber component (form.rank = {f.rank})")
         self._validate_initial_condition()
 
     def _validate_velocity(self) -> tuple[bool, bool]:
@@ -459,6 +533,24 @@ class Config:
                 axis = p.vector("axis", 3)
                 if axis is not None and not math.hypot(*axis) > 0:
                     _fail("velocity.params.axis", "must be non-zero")
+            steady, divergence_free = True, True
+        elif v.field == "vortex":
+            if n < 2:
+                _fail("velocity.field", "vortex needs dim 2 or 3")
+            p.scalar("omega")
+            p.vector("center", n)
+            axis = p.vector("axis", 3) if n == 3 else None
+            L = min(self.mesh.lengths)
+            r0 = p.scalar("inner_radius")
+            r1 = p.scalar("outer_radius")
+            if axis is not None and not math.hypot(*axis) > 0:
+                _fail("velocity.params.axis", "must be non-zero")
+            r0 = 0.2 * L if r0 is None else r0
+            r1 = 0.45 * L if r1 is None else r1
+            if not (r0 >= 0 and r1 > r0):
+                _fail("velocity.params", "needs 0 <= inner_radius < outer_radius")
+            if r1 > 0.5 * L * (1 + 1e-12):
+                _fail("velocity.params.outer_radius", "must be at most half the shortest box side")
             steady, divergence_free = True, True
         elif v.field == "deformation":
             if n < 2:
@@ -485,29 +577,34 @@ class Config:
         p.finish()
         return steady, divergence_free
 
-    def _validate_initial_condition(self) -> None:
-        n, ic = self.mesh.dim, self.initial_condition
-        p = _ParamReader(ic.params, "initial_condition.params")
-        if ic.profile == "sine":
+    def _validate_profile(self, profile: str, params: Params, where: str) -> None:
+        n = self.mesh.dim
+        p = _ParamReader(params, f"{where}.params")
+        if profile == "sine":
             p.vector("wavenumbers", n)
             p.scalar("offset")
-        elif ic.profile in ("gaussian", "cosine_bell"):
+        elif profile in ("gaussian", "cosine_bell"):
             p.vector("center", n)
-            s = p.scalar("width" if ic.profile == "gaussian" else "radius")
+            s = p.scalar("width" if profile == "gaussian" else "radius")
             if s is not None and not s > 0:
-                _fail("initial_condition.params", "width or radius must be positive")
-        elif ic.profile == "box":
+                _fail(f"{where}.params", "width or radius must be positive")
+        elif profile == "box":
             p.vector("center", n)
             p.vector("half_widths", n)
         else:
-            _fail("initial_condition.profile", f"unknown profile '{ic.profile}' (known: {', '.join(PROFILES)})")
+            _fail(f"{where}.profile", f"unknown profile '{profile}' (known: {', '.join(PROFILES)})")
         p.finish()
+
+    def _validate_initial_condition(self) -> None:
+        n, ic = self.mesh.dim, self.initial_condition
         count = math.comb(n, self.form.degree)
-        if ic.components and len(ic.components) != count:
-            _fail(
-                "initial_condition.components",
-                f"a {self.form.degree}-form in {n}D has {count} component(s)",
-            )
+        self._validate_profile(ic.profile, ic.params, "initial_condition")
+        entries = [(f"initial_condition.fiber[{i}]", e.profile, e.params, e.components)
+                   for i, e in enumerate(ic.fiber)] or [("initial_condition", ic.profile, ic.params, ic.components)]
+        for where, profile, params, components in entries:
+            self._validate_profile(profile, params, where)
+            if components and len(components) != count:
+                _fail(f"{where}.components", f"a {self.form.degree}-form in {n}D has {count} component(s)")
 
     # -- writing --
 
@@ -516,6 +613,13 @@ class Config:
         ic: dict[str, Any] = {"profile": self.initial_condition.profile, "params": dict(self.initial_condition.params)}
         if self.initial_condition.components:
             ic["components"] = list(self.initial_condition.components)
+        if self.initial_condition.fiber:
+            ic["fiber"] = []
+            for e in self.initial_condition.fiber:
+                entry: dict[str, Any] = {"profile": e.profile, "params": dict(e.params)}
+                if e.components:
+                    entry["components"] = list(e.components)
+                ic["fiber"].append(entry)
         return {
             "name": self.name,
             "mesh": {
@@ -525,7 +629,13 @@ class Config:
                 "origin": list(self.mesh.origin),
                 "mapping": self.mesh.mapping,
             },
-            "form": {"degree": self.form.degree, "orientation": self.form.orientation},
+            "form": {
+                "degree": self.form.degree,
+                "orientation": self.form.orientation,
+                "bundle": self.form.bundle,
+                "rank": self.form.rank,
+                "fiber_orientation": self.form.fiber_orientation,
+            },
             "velocity": {
                 "field": self.velocity.field,
                 "representation": self.velocity.representation,

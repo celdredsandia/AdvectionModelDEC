@@ -1,0 +1,31 @@
+# Vectors and covectors in the smooth, non-affine part of a vortex, where the velocity-gradient
+# term of L_X matters, with a trivial bundle (two scalar forms, no fiber term) as the baseline.
+# With second-order velocity interpolation and the second-order fiber term (DecLib's
+# VelocityGradient), every reconstruction but upwind is second order: the cap the DecLib docs
+# describe for non-affine velocities. Tangent and cotangent forms track the trivial baseline at
+# every level; upwind and WENO3 on 1-forms are still approaching their orders at 256 cells (in
+# the baseline too), hence the wider tolerance.
+#
+#   advect-runs converge configs/convergence/bundles_vortex_2d.yaml -o runs/bundles_vortex_2d -j 4 \
+#     --advect build/advect
+name: bundles_vortex_2d
+base:
+  mesh: {dim: 2}
+  form: {rank: 2}
+  velocity: {field: vortex, representation: flux, params: {inner_radius: 0.1, outer_radius: 0.45}}
+  initial_condition:
+    profile: gaussian
+    fiber:
+      - {params: {center: [0.5, 0.7], width: 0.12}}
+      - {params: {center: [0.52, 0.7], width: 0.11}}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  form.bundle: [trivial, tangent, cotangent]
+  discretization.reconstruction: [upwind, centered, weno3, weno5]
+  form.degree: [0, 1, 2]
+convergence:
+  cells: [32, 64, 128, 256]
+  expected:
+    discretization.reconstruction: {upwind: 1, centered: 2, weno3: 2, weno5: 2}
+  tolerance: 0.3
