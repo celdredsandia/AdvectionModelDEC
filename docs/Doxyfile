@@ -1,0 +1,40 @@
+# Doxygen configuration for the AdvectionModelDEC C++ API reference.
+# Only XML is generated; Sphinx renders it through Breathe and Exhale.
+
+PROJECT_NAME           = "AdvectionModelDEC"
+PROJECT_BRIEF          = "Advection of differential forms with discrete exterior calculus"
+OUTPUT_DIRECTORY       = _build/doxygen
+
+INPUT                  = ../include
+FILE_PATTERNS          = *.hpp *.h
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */detail/*
+EXCLUDE_SYMBOLS        = detail std
+STRIP_FROM_PATH        = ../include
+STRIP_FROM_INC_PATH    = ../include
+
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+HIDE_UNDOC_MEMBERS     = NO
+JAVADOC_AUTOBRIEF      = YES
+BUILTIN_STL_SUPPORT    = YES
+INLINE_INHERITED_MEMB  = NO
+SORT_MEMBER_DOCS       = NO
+
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = DOXYGEN_SHOULD_SKIP_THIS
+
+GENERATE_XML           = YES
+XML_PROGRAMLISTING     = NO
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = NO
+WARN_LOGFILE           = _build/doxygen/warnings.log

@@ -2,3 +2,5 @@ build*/
 runs/
 __pycache__/
 *.egg-info/
+docs/_build/
+docs/api/cpp/

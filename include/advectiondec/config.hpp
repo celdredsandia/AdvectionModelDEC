@@ -30,7 +30,7 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-/// @brief The grid: a periodic box \f$[o, o + L]\f$ with uniform cells.
+/// @brief The grid: a box \f$[o, o + L]\f$ with uniform cells, periodic or open per axis.
 struct MeshConfig {
     int dim = 1;                                  ///< Dimension, 1 to 3.
     std::vector<PetscInt> cells;                  ///< Cells per axis (one entry per axis).

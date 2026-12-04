@@ -6,9 +6,7 @@
  * pushforward of the initial form by the flow \f$\phi_t\f$ of \f$X\f$:
  * \f$\alpha(t) = \psi_t^* \alpha_0\f$ with \f$\psi_t = \phi_t^{-1}\f$. In
  * components, with \f$y = \psi_t(x)\f$,
- * \f[
- *   \alpha(t)_I(x) = \sum_J \alpha_{0,J}(y)\, \det\Big(\frac{\partial y_J}{\partial x_I}\Big),
- * \f]
+ * \f$\alpha(t)_I(x) = \sum_J \alpha_{0,J}(y)\, \det(\partial y_J / \partial x_I)\f$,
  * the sum over increasing index sets \f$J\f$ of size \f$k\f$ and the
  * determinant that of the \f$k \times k\f$ minor of the Jacobian of
  * \f$\psi_t\f$ with rows \f$J\f$ and columns \f$I\f$.
@@ -27,7 +25,7 @@
 
 namespace advectiondec {
 
-/// @brief A velocity field \f$X(x, t)\f$ on the periodic box, with its inverse flow map where it is known.
+/// @brief A velocity field \f$X(x, t)\f$ on the box, with its inverse flow map where it is known.
 class VelocityField {
 public:
     virtual ~VelocityField() = default;
@@ -128,6 +126,12 @@ enum class FiberTransform {
     Cotangent, ///< Covectors are pushed forward: \f$\omega \mapsto \omega \circ D\psi_t\f$.
 };
 
+/// @brief One fiber component of an InitialCondition: a profile and its coefficients.
+struct FiberPart {
+    std::shared_ptr<Profile> profile; ///< Scalar profile \f$f_c\f$.
+    std::vector<Real> components;     ///< Coefficients, one per index set; empty means all 1.
+};
+
 /**
  * @brief The initial k-form and its exact evolution, scalar or bundle-valued.
  *
@@ -141,11 +145,8 @@ enum class FiberTransform {
  */
 class InitialCondition {
 public:
-    /// @brief One fiber component: a profile and its coefficients.
-    struct Part {
-        std::shared_ptr<Profile> profile; ///< Scalar profile \f$f_c\f$.
-        std::vector<Real> components;     ///< Coefficients, one per index set; empty means all 1.
-    };
+    /// @brief One fiber component (see FiberPart).
+    using Part = FiberPart;
 
     /// @brief A scalar form with profile @p profile and coefficients @p components (one per index set).
     InitialCondition(std::unique_ptr<Profile> profile, std::vector<Real> components, int dim, int degree);

@@ -90,6 +90,12 @@ two finest levels: 128 cells in 1D and 2D, 64 in 3D): upwind 0.89 to 0.95,
 centered 2.00, WENO3 2.86 to 2.99, WENO5 4.0 to 4.5 (fourth-order time
 stepping). Plots and tables: [`docs/convergence/`](docs/convergence/).
 
+The documentation (user guide, configuration reference, C++ API) is in
+[`docs/`](docs/), built with Sphinx, Doxygen, Breathe and Exhale as
+DecLib's is: `pip install -r docs/requirements.txt`, then
+`make -C docs html` (needs `doxygen`). CI publishes it to GitHub Pages
+from `main`.
+
 [`TODO.md`](TODO.md) records the milestones and what remains.
 
 ### Bundle-valued forms
@@ -369,5 +375,6 @@ a `Study` has `h`, `dt`, `errors[norm]`, `orders(norm)`) and
 | `configs/sweeps/` | Example sweep files |
 | `configs/convergence/` | Convergence studies: every reconstruction, degree and orientation in 1D, 2D, 3D |
 | `python/` | `advectiondec_tools` and its tests |
+| `docs/` | Sphinx documentation; `docs/convergence/` holds the study tables and plots |
 | `TODO.md` | The plan and what remains |
 | `AGENTS.md` | Guidance for coding agents |

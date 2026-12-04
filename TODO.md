@@ -52,6 +52,11 @@ file in the same pull request that finishes, starts or discovers an item.
   `CheckpointFile::write_xdmf()` makes them readable by ParaView and VisIt.
   PETSc must be built with HDF5 (`--download-hdf5`).
 
+- **Documentation.** Sphinx with Doxygen, Breathe and Exhale under
+  `docs/`, set up as DecLib's: a user guide, the configuration reference
+  and the C++ API, built strictly on every pull request and published to
+  GitHub Pages from `main`.
+
 ## Milestone 1: Core solver
 
 Done: DecLib packaging (celdredsandia/DecLib#13), the CMake package, the
