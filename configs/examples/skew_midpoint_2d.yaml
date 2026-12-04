@@ -1,0 +1,11 @@
+# Energy-conserving advection: the skew split form of the centered Lie
+# derivative with implicit midpoint, at CFL 2. The energy (l2_norm in the
+# diagnostics) stays constant to round-off.
+name: skew_midpoint_2d
+mesh: {dim: 2, cells: [32, 32]}
+form: {degree: 0, orientation: straight}
+velocity: {field: solid_body, representation: flux, params: {omega: 6.283185307179586}}
+initial_condition: {profile: gaussian, params: {center: [0.5, 0.7], width: 0.08}}
+discretization: {reconstruction: centered, lie_form: skew}
+time: {method: implicit_midpoint, cfl: 2, final_time: 1.0}
+output: {directory: runs/skew_midpoint_2d, diagnostics_every: 4, snapshots_every: 16}

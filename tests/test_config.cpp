@@ -38,7 +38,7 @@ form: {degree: 1, orientation: twisted}
 velocity: {field: solid_body, representation: vector, params: {omega: 3.0}}
 initial_condition: {profile: gaussian, params: {center: [0.5, 0.5], width: 0.1}, components: [1, 0]}
 discretization: {reconstruction: weno3, weno_epsilon: 0.1, velocity_order: 4}
-time: {method: ssprk22, cfl: 0.3, final_time: 0.5}
+time: {method: ssprk22, cfl: 0.3, scale_cfl_by_ssp: false, final_time: 0.5}
 output: {directory: out/rot, diagnostics_every: 5, snapshots_every: 10, write_exact: false}
 )");
     const std::string y = to_yaml(c);
@@ -47,6 +47,32 @@ output: {directory: out/rot, diagnostics_every: 5, snapshots_every: 10, write_ex
     EXPECT_EQ(d.velocity.params.at("omega"), (std::vector<Real>{3.0}));
     EXPECT_EQ(d.initial_condition.components, (std::vector<Real>{1, 0}));
     EXPECT_FALSE(d.output.write_exact);
+    EXPECT_FALSE(d.time.scale_cfl_by_ssp);
+    EXPECT_EQ(d.discretization.lie_form, "cartan");
+}
+
+TEST(Config, SkewFormNeedsCenteredAndASteadyDivergenceFreeField)
+{
+    const std::string mesh = "mesh: {dim: 2, cells: [8, 8]}\n";
+    const Config c = parse_config(mesh + "discretization: {reconstruction: centered, lie_form: skew}\n"
+                                         "velocity: {field: solid_body}\ntime: {method: implicit_midpoint}");
+    EXPECT_EQ(c.discretization.lie_form, "skew");
+    EXPECT_EQ(to_yaml(parse_config(to_yaml(c))), to_yaml(c));
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {reconstruction: weno5, lie_form: skew}"), ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {reconstruction: centered, lie_form: skew}\n"
+                                           "velocity: {field: deformation}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {reconstruction: centered, lie_form: skew}\n"
+                                           "velocity: {field: compressible}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {lie_form: split}"), ConfigError);
+}
+
+TEST(Config, AcceptsEveryTimeMethod)
+{
+    for (const char* m : {"forward_euler", "ssprk22", "ssprk102", "ssprk33", "ssprk43", "ssprk253", "ssprk104",
+                          "rk4", "implicit_midpoint", "crank_nicolson", "sdirk2", "sdirk3"})
+        EXPECT_EQ(parse_config(std::string("mesh: {dim: 1, cells: [8]}\ntime: {method: ") + m + "}").time.method, m);
 }
 
 TEST(Config, RejectsUnknownKeys)

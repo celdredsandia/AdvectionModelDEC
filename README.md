@@ -32,9 +32,17 @@ writes.
   every degree, wherever the flow map is known (always for `constant` and
   `solid_body`; at multiples of the period for `deformation` and
   `compressible`).
-- **Time stepping:** our own explicit Runge–Kutta methods in Shu–Osher
-  form: `forward_euler`, `ssprk22`, `ssprk33`. The step comes from a CFL
-  number or is fixed, and lands exactly on the final time.
+- **Time stepping:** our own Runge–Kutta methods. Explicit, in Shu–Osher
+  form: `forward_euler`, `ssprk<s>2` (s ≥ 2), `ssprk33`, `ssprk<m²>3`
+  (`ssprk43`, `ssprk93`, ...), `ssprk104` and `rk4`. Diagonally implicit:
+  `implicit_midpoint`, `crank_nicolson`, `sdirk2` and `sdirk3`, solved with
+  PETSc's SNES (options prefix `time_`): one Krylov solve for linear
+  schemes, Jacobian-free Newton–Krylov for WENO. The step comes from a CFL
+  number (scaled by the SSP coefficient for SSP methods) or is fixed, and
+  lands exactly on the final time.
+- **Energy-conserving split form:** `discretization.lie_form: skew`, the
+  skew-adjoint part ½(L − M⁻¹L†M) of the centered Lie derivative; with
+  implicit midpoint it conserves the energy to round-off.
 - **Diagnostics,** every N steps: errors in L1, L2 and L∞ against the exact
   solution, the energy norm, the mass of n-forms, and for scalars and
   densities the min, max, undershoot and overshoot.
@@ -48,11 +56,12 @@ Measured L2 convergence rates at fixed CFL with SSPRK(3,3) (from the
 tests): upwind 0.94, centered 2.0, WENO5 3.7 (time-limited) in 1D;
 centered 2.0 for every degree and orientation in 2D; WENO5 4.6 to 4.7 in 2D
 at CFL 0.2. Top-degree forms conserve mass to round-off in compressible and
-time-dependent flows.
+time-dependent flows. Every time method measures its design order in time
+on the advection problem, and the skew form with implicit midpoint keeps
+the energy constant to 2e-13 relative at CFL 2.
 
-[`TODO.md`](TODO.md) lists what remains: more SSPRK methods and implicit
-time stepping, YAML sweeps and batch runs, convergence studies and
-plotting, and bundle-valued forms.
+[`TODO.md`](TODO.md) lists what remains: YAML sweeps and batch runs,
+convergence studies and plotting, and bundle-valued forms.
 
 ## Building
 
@@ -89,7 +98,8 @@ example runs that `ctest` wrote.
 mpiexec -n 4 ./build/advect configs/examples/rotate_density_2d.yaml --output runs/rot
 ```
 
-PETSc options can follow the config path. A config:
+PETSc options can follow the config path, for example
+`-time_snes_monitor -time_pc_type hypre` for an implicit method. A config:
 
 ```yaml
 name: rotate_density_2d

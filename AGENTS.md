@@ -93,8 +93,10 @@ ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also
   `FieldKind::Components`).
 - **Time stepping is our own.** Explicit RK in Shu–Osher form
   (demonstrated with the SSPRK families) and implicit methods (implicit
-  midpoint first) share one stepper interface. Do not use PETSc `TS`.
-  Implicit solves go through DecLib's KSP inverses and SNES attachment.
+  midpoint, Crank–Nicolson, SDIRK) share one stepper interface. Do not use
+  PETSc `TS`. Implicit stages are solved with a PETSc `SNES` (options
+  prefix `time_`) on the Jacobians that `RightHandSide::jacobian()` returns
+  as DecLib operators.
 - **Missing operator features belong in DecLib.** If the solver needs a new
   operator, scheme or fix in DecLib, raise or make it there, not with a
   local workaround here.

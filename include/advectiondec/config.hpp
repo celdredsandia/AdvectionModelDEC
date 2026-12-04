@@ -64,12 +64,18 @@ struct DiscretizationConfig {
     std::string reconstruction = "weno5"; ///< `centered`, `upwind`, `weno3` or `weno5`.
     Real weno_epsilon = 1;                ///< WENO epsilon coefficient.
     int velocity_order = 2;               ///< Velocity interpolation order: 2, 4 or 6.
+    /// `cartan` (L_X = d i_X + i_X d, any reconstruction) or `skew` (the energy-conserving split form
+    /// of the centered L_X, see AdvectionRHS; needs a steady, divergence-free velocity).
+    std::string lie_form = "cartan";
 };
 
 /// @brief Time integration.
 struct TimeConfig {
     std::string method = "ssprk33"; ///< Name in the stepper registry, see make_stepper().
     Real cfl = 0.5;                 ///< CFL number; used when dt is not set.
+    /// Multiply the CFL step by the method's SSP coefficient C when C > 0, so that `cfl` is the
+    /// CFL number per unit of C (the forward Euler limit is the same for every SSP method).
+    bool scale_cfl_by_ssp = true;
     Real dt = 0;                    ///< Fixed step; 0 means derive it from cfl.
     Real final_time = 1;            ///< End time; rounded to a whole number of steps.
 };

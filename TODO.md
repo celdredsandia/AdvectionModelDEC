@@ -35,8 +35,8 @@ file in the same pull request that finishes, starts or discovers an item.
     vertices).
 - **Time stepping.** Our own C++ stepper layer acting on DecLib `Form`s,
   so the SSPRK families and implicit methods share one interface and one set
-  of diagnostics. No PETSc `TS`; implicit solves use DecLib's KSP inverses
-  and SNES attachment.
+  of diagnostics. No PETSc `TS`; implicit stages are solved with a PETSc
+  `SNES` on DecLib's assembled Jacobians.
 - **Config parsing in C++.** yaml-cpp (an installed copy, e.g. Ubuntu's
   `libyaml-cpp-dev`). The
   Python side owns the schema definition and validates configs before a
@@ -70,29 +70,45 @@ tests (see `README.md`). Follow-ups found on the way:
 
 ## Milestone 2: Time integrators
 
-- **Explicit RK from Shu–Osher tableaux** (C++, our own implementation).
-  The generic `ShuOsherRK` exists with forward Euler, SSPRK(2,2) and
-  SSPRK(3,3), each knowing its order and SSP coefficient. Still to add:
-  SSPRK(s,2) for any s ≥ 2, SSPRK(s,3) for s = m² (incl. SSPRK(4,3)),
-  SSPRK(10,4), and classical RK4 as a reference.
-- **Implicit methods** (our own stepping, solves through DecLib's KSP
-  inverses and SNES): implicit midpoint first, then the
-  trapezoidal rule / Crank–Nicolson and optionally Gauss–Legendre and SDIRK.
-  Linear (centered) problems use a KSP solve with the assembled or
-  matrix-free operator; nonlinear (upwind/WENO) problems use Newton with the
-  frozen-reconstruction linearization as Jacobian (or JFNK with it as
-  preconditioner). Solver options pass through to PETSc options.
-- **Energy-conserving split form** (optional, from DecLib's
-  `examples/advection.cpp`): the skew form ½(K − M⁻¹K†M) with implicit
-  midpoint, to verify energy conservation to round-off for centered
-  schemes.
-- **CFL and dt.** Done for explicit methods (dt from the CFL number, max |X|
-  and h, or a fixed dt, rounded to a whole number of steps). Still to do:
-  scale the CFL limit by the SSP coefficient, and implicit methods' dt.
+Done (see `include/advectiondec/stepper.hpp`):
 
-Done when: each integrator measures its design order in time on a smooth
-problem with a fine grid, and implicit midpoint conserves the discrete
-energy of the split form to round-off.
+- **Explicit RK in Shu–Osher form:** `forward_euler`, `ssprk<s>2` for any
+  s ≥ 2 (C = s − 1), `ssprk33`, Ketcheson's `ssprk<m²>3` (`ssprk43`,
+  `ssprk93`, `ssprk163`, ...; C = m² − m), `ssprk104` (C = 6), and classical
+  `rk4` as a non-SSP reference. Each knows its order, stage times and SSP
+  coefficient.
+- **Diagonally implicit RK:** `implicit_midpoint`, `crank_nicolson`,
+  `sdirk2` (Alexander, L-stable) and `sdirk3` (Crouzeix, A-stable). Stage
+  equations are solved with our own PETSc `SNES` (options prefix `time_`)
+  on DecLib's assembled Jacobians: one Krylov solve for linear schemes
+  (centered, upwind, skew), with the matrix assembled once per step size
+  when the velocity is steady; Jacobian-free Newton–Krylov preconditioned
+  with the frozen-reconstruction Jacobian for WENO (Picard with
+  `-time_snes_mf_operator 0`). We don't use `NonlinearOperator::attach()`
+  because it fixes the right-hand side when attached and has no time
+  argument, and each stage needs a new right-hand side and a new time.
+- **Energy-conserving split form:** `discretization.lie_form: skew` is
+  ½(L − M⁻¹L†M) of the centered L_X (DecLib's `lie_derivative`, `mass`
+  and `pairing_adjoint`), for steady, divergence-free fields. With implicit
+  midpoint at CFL 2 the energy is conserved to 2e-13 relative, for every
+  degree, orientation and velocity representation. It is second order in
+  space.
+- **CFL and dt:** `time.scale_cfl_by_ssp` (default true) multiplies the
+  CFL step by the SSP coefficient of SSP methods. Implicit methods take the
+  CFL step unscaled, or a fixed `time.dt`.
+- **Tests:** every method reaches its design order in time on the
+  advection problem (centered and WENO5, against an RK4 reference on the
+  same grid), on a time-dependent velocity (Crank–Nicolson 2.0, SDIRK3
+  2.8), and on scalar ODEs (linear and nonlinear). SDIRK3 with WENO5 runs
+  at CFL 4, where SSPRK(3,3) blows up.
+
+Still to do:
+
+- **Gauss–Legendre** (fully implicit, coupled stages) and other methods
+  that need a block system, if wanted.
+- **Implicit WENO cost.** Each Newton step assembles the frozen-WENO
+  Jacobian. Reusing it across steps (lagging) or a cheaper upwind
+  preconditioner may pay off on large grids; measure first.
 
 ## Milestone 3: Configs, sweeps and the run workflow
 
@@ -100,8 +116,8 @@ energy of the split form to round-off.
   (`include/advectiondec/config.hpp`) defines the keys today and rejects
   unknown ones. Still to do: the same schema in `advectiondec_tools`
   (dataclasses or pydantic, with clear errors) so configs are validated
-  before a run, plus solver options once implicit methods exist and run
-  metadata (seed, MPI ranks). Mesh periodicity becomes a key when
+  before a run, plus implicit solver options (today the `-time_` PETSc
+  options on the command line) and run metadata (seed, MPI ranks). Mesh periodicity becomes a key when
   non-periodic grids are supported.
 - **Sweep generator.** `advect sweep sweep.yaml -o runs/` expands a base
   config plus a `sweep:` block into one config per combination. Supports
