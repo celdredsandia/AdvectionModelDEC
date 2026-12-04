@@ -20,7 +20,8 @@ file in the same pull request that finishes, starts or discovers an item.
   one YAML config, runs one simulation and writes its outputs. Everything
   that manages many runs lives in a Python package, `advectiondec_tools`
   under `python/`: config validation, sweep generation, the batch runner,
-  convergence analysis and plotting (matplotlib, pyvista). Python talks to
+  convergence analysis and plotting (through DecLib's `declib.post`, on
+  matplotlib and pyvista). Python talks to
   the solver only through config files and output files, so it needs no
   bindings.
 - **Grids.** Structured `DMStag` grids from DecLib, uniform geometry,
@@ -47,7 +48,7 @@ file in the same pull request that finishes, starts or discovers an item.
   the diagnostics time series in a `/diagnostics` group. No CSV anywhere:
   sweep summaries and convergence tables are HDF5 too. C++ reloads meshes
   and forms with `CheckpointFile::load_manifold()` / `load()` (on any
-  number of ranks), Python reads the same files with h5py, and
+  number of ranks), Python reads them with DecLib's `declib.post`, and
   `CheckpointFile::write_xdmf()` makes them readable by ParaView and VisIt.
   PETSc must be built with HDF5 (`--download-hdf5`).
 
@@ -151,26 +152,30 @@ table is written.
   an ordinary run directory; the study writes `convergence.h5` (cells, dt,
   errors in every norm and the observed orders, one entry per level, and
   the paths of the level runs) and a log–log plot with reference slopes.
-  Where the exact solution is unknown at the final time, the error is
-  taken against the finest level, reloaded from its `run.h5` with
-  `CheckpointFile` and restricted to the coarser grids in C++. Convergence studies can
+  Errors come from the C++ diagnostics of each level. Where the exact
+  solution is unknown at the final time, the error is taken against the
+  finest level with DecLib's `declib.post`: `post.restrict(fine,
+  coarse.mesh)` (exact for primal-hosted cochains), `post.difference` and
+  `post.norms`, on the forms `Run.form()` loads. Convergence studies can
   themselves be swept (e.g. one study per reconstruction).
-- **Solution plotting** (Python, from `run.h5`; for 3D and for 1- and
-  2-form proxies, reconstruct proxies in C++ with DecLib's
-  `ProxyReconstruction` and save them to the run file so `run.xdmf` and
-  the Python plots both see them).
-  - 1D (matplotlib): the cochain as a piecewise-constant (cell densities)
-    or nodal curve, against the exact solution.
-  - 2D (matplotlib): 0-forms and 2-forms as `pcolormesh` of point values /
-    cell densities; 1-forms as component maps and a `quiver` of the proxy
-    vector field.
-  - 3D (pyvista, off-screen): `StructuredGrid` / `ImageData` with slices,
-    iso-surfaces and glyphs for 1- and 2-form proxies; saved as PNG, and
-    optionally as VTK files for ParaView.
-  - Animations (GIF/MP4) from snapshots.
-- **Diagnostics plotting.** Time series of error, mass and energy drift, and
-  min/max with undershoot/overshoot bands; sweep comparison plots (e.g.
-  overshoot vs reconstruction for each initial condition).
+- **Solution plotting: use DecLib's `declib.post`, not our own.** It reads
+  `run.h5` (h5py and NumPy only) and has every plot this milestone
+  planned: `plot_1d` (cell densities or nodal curves), `plot_scalar_2d` /
+  `plot_vector_2d` (`pcolormesh`, contours, `quiver`, streamlines of the
+  proxy from `post.proxy`, the NumPy `ProxyReconstruction`),
+  `plot_scalar_3d` / `plot_vector_3d` (pyvista slices, iso-surfaces,
+  glyphs, off-screen screenshots) and `animate` (GIF/MP4). Done already:
+  `Run.plot()` and `Run.animate()` pick the plot by dimension and degree,
+  with the 1-form reading of degree-1 forms in 2D (the flux reading for the
+  flux velocity). Still to do: solution-against-exact overlays (1D) and
+  side-by-side panels (2D) composed from those functions, and a
+  `advect-runs plot` command. Anything generic that is missing goes into
+  `declib.post`, not here.
+- **Diagnostics plotting** (ours: the `/diagnostics` group is specific to
+  this project). Time series of error, mass and energy drift, and min/max
+  with undershoot/overshoot bands; sweep comparison plots (e.g. overshoot
+  vs reconstruction for each initial condition). `post.time_series` covers
+  norms of saved snapshots; the diagnostics rows are denser.
 - **Regression tests.** GoogleTest cases for the operators and steppers,
   and pytest cases that run small grids through `advect` and check observed
   orders against expected ones (with tolerances). CI on GitHub Actions

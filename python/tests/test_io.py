@@ -7,77 +7,77 @@ import pytest
 from advectiondec_tools import Run, read_diagnostics
 
 h5py = pytest.importorskip("h5py")
-
-
-def write_run(path, boundary=b"periodic,periodic"):
-    """A run directory with the CheckpointFile layout, on a 4 x 3 mesh."""
-    (path / "config.yaml").write_text("mesh:\n  dim: 2\n  cells: [4, 3]\n")
-    with h5py.File(path / "run.h5", "w") as f:
-        m = f.create_group("meshes/mesh")
-        m.attrs["dim"] = 2
-        m.attrs["cells"] = np.array([4, 3])
-        m.attrs["boundary"] = np.bytes_(boundary)
-        s = f.create_group("forms/solution")
-        s.attrs["mesh"] = np.bytes_(b"mesh")
-        s.create_dataset("time", data=np.array([[0.0], [0.5]]))
-        # Shapes (steps, Ny, Nx): edge_x extends along x only, so y has N+1 planes.
-        s.create_dataset("edge_x", data=np.arange(2 * 4 * 4).reshape(2, 4, 4))
-        s.create_dataset("edge_y", data=np.zeros((2, 3, 5)))
-        v = f.create_group("forms/velocity")
-        v.attrs["mesh"] = np.bytes_(b"mesh")
-        v.create_dataset("vertex", data=np.ones((4, 5, 2)))  # fiber rank 2, saved once
-        d = f.create_group("diagnostics")
-        d.create_dataset("step", data=np.array([[0.0], [2.0]]))
-        d.create_dataset("l1_error", data=np.array([[0.0], [np.nan]]))
+post = pytest.importorskip("declib.post")
 
 
 def test_diagnostics_reads_columns(tmp_path):
-    write_run(tmp_path)
+    with h5py.File(tmp_path / "run.h5", "w") as f:
+        d = f.create_group("diagnostics")
+        d.create_dataset("step", data=np.array([[0.0], [2.0]]))
+        d.create_dataset("l1_error", data=np.array([[0.0], [np.nan]]))
     d = read_diagnostics(tmp_path)
     assert d["step"].tolist() == [0, 2]
     assert d["l1_error"][0] == 0 and np.isnan(d["l1_error"][1])
 
 
-def test_snapshot_drops_repeated_periodic_plane(tmp_path):
-    write_run(tmp_path)
-    run = Run(tmp_path)
-    assert run.forms() == ["solution", "velocity"]
-    assert run.snapshot_times() == [0.0, 0.5]
-    s = run.snapshot(-1)
-    assert s["edge_x"].shape == (3, 4) and s["edge_y"].shape == (3, 4)
-    assert s["edge_x"][2, 3] == 16 + 11
-    assert run.snapshot(0)["edge_x"][0, 0] == 0
-    assert run.snapshot(which="velocity")["vertex"].shape == (3, 4, 2)
-
-
-def test_snapshot_keeps_boundary_planes_of_open_axes(tmp_path):
-    write_run(tmp_path, boundary=b"periodic,ghosted")
-    s = Run(tmp_path).snapshot()
-    assert s["edge_x"].shape == (4, 4) and s["edge_y"].shape == (3, 4)
-
-
 EXAMPLES = os.environ.get("ADVECTIONDEC_EXAMPLE_RUNS")
+NAMES = ["translate_1d", "rotate_density_2d", "deform_oneform_2d", "compressible_scalar_3d", "skew_midpoint_2d"]
+examples = pytest.mark.skipif(not EXAMPLES, reason="set ADVECTIONDEC_EXAMPLE_RUNS to the example run directories")
 
 
-@pytest.mark.skipif(not EXAMPLES, reason="set ADVECTIONDEC_EXAMPLE_RUNS to the example run directories")
-@pytest.mark.parametrize("name", ["translate_1d", "rotate_density_2d", "deform_oneform_2d", "compressible_scalar_3d", "skew_midpoint_2d"])
-def test_example_runs(name):
+@examples
+@pytest.mark.parametrize("name", NAMES)
+def test_example_runs_load_through_declib_post(name):
     run = Run(Path(EXAMPLES) / name)
-    cells = run.mesh["cells"]
-    assert cells == run.config["mesh"]["cells"]
+    cells = run.config["mesh"]["cells"]
+    assert list(run.mesh.cells) == cells
+    assert {"solution", "velocity"} <= set(run.forms())
     d = run.diagnostics
-    assert d["time"][0] == 0 and d["time"][-1] == pytest.approx(run.config["time"]["final_time"])
-    times = run.snapshot_times()
-    assert times[0] == 0 and times[-1] == pytest.approx(d["time"][-1])
-    for values in run.snapshot().values():
-        assert values.shape == tuple(reversed(cells))
+    times = run.times()
+    assert times[0] == 0 and times[-1] == pytest.approx(run.config["time"]["final_time"])
+    assert d["time"][-1] == pytest.approx(times[-1])
+    u = run.form()
+    assert u.degree == run.config["form"]["degree"] and u.orientation == run.config["form"]["orientation"]
+    for values in u.values.values():
+        assert values.shape == (1, *cells, 1)  # periodic: the repeated plane is dropped
         assert np.all(np.isfinite(values))
-    # The skew form with implicit midpoint conserves the energy.
+    assert run.form(step=None).num_steps == len(times)
+
+
+@examples
+@pytest.mark.parametrize("name", NAMES)
+def test_cpp_diagnostics_match_declib_post(name):
+    # The diagnostics the solver computes in C++ at the final time agree with
+    # declib.post's norms of the saved solution and exact solution.
+    run = Run(Path(EXAMPLES) / name)
+    d = run.diagnostics
+    T = run.times()[-1]
+    u = run.form(time=T)
+    assert post.norms(u, "l2")[0, 0] == pytest.approx(d["l2_norm"][-1], rel=1e-10)
+    if np.isfinite(d["mass"][-1]):
+        assert post.norms(u, "integral")[0, 0] == pytest.approx(d["mass"][-1], rel=1e-10, abs=1e-14)
+    if np.isfinite(d["l2_error"][-1]):
+        e = post.difference(u, run.form("exact", time=T))
+        assert post.norms(e, "l2")[0, 0] == pytest.approx(d["l2_error"][-1], rel=1e-8)
+        assert post.norms(e, "max")[0, 0] == pytest.approx(d["linf_error"][-1], rel=1e-8)
     if run.config["discretization"]["lie_form"] == "skew":
+        # The skew form with implicit midpoint conserves the energy.
         assert np.ptp(d["l2_norm"]) < 1e-12 * d["l2_norm"][0]
-    # For a 0-form (|sigma| = 1) the L-infinity error of the last diagnostics row is the
-    # largest difference between the last snapshots of the solution and the exact solution.
-    if run.config["form"]["degree"] == 0 and np.isfinite(d["linf_error"][-1]):
-        assert run.snapshot_times("exact")[-1] == pytest.approx(times[-1])
-        u, e = run.snapshot()["vertex"], run.snapshot(which="exact")["vertex"]
-        assert np.max(np.abs(u - e)) == pytest.approx(d["linf_error"][-1], rel=1e-10)
+
+
+@examples
+@pytest.mark.parametrize("name", ["translate_1d", "rotate_density_2d", "deform_oneform_2d"])
+def test_example_runs_plot(name, tmp_path):
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    run = Run(Path(EXAMPLES) / name)
+    for which in ("solution", "velocity"):
+        run.plot(which)
+        plt.savefig(tmp_path / f"{which}.png")
+        plt.close("all")
+        assert (tmp_path / f"{which}.png").stat().st_size > 0
+    pytest.importorskip("PIL")
+    run.animate("solution", tmp_path / "solution.gif")
+    assert (tmp_path / "solution.gif").stat().st_size > 0

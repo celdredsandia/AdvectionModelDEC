@@ -1,13 +1,14 @@
 """Readers for the run directories written by ``advect``.
 
 A run directory holds ``config.yaml`` (the resolved config) and ``run.h5``,
-a DecLib++ ``CheckpointFile`` (layout version 1, documented in
-``declib/io/checkpoint.hpp``) with the mesh ``mesh``, the time series
+a DecLib++ ``CheckpointFile`` with the mesh ``mesh``, the time series
 ``solution`` and ``exact``, the velocity ``velocity``, and the diagnostics
 in the group ``/diagnostics`` (see ``include/advectiondec/output.hpp``).
 
-The functions taking an ``h5py.File`` read any CheckpointFile, not only
-run directories.
+Meshes and forms are read, analysed and plotted with DecLib's
+:mod:`declib.post` (h5py and NumPy only; matplotlib and pyvista for plots),
+which this module only points at the right file. The diagnostics group is
+specific to AdvectionModelDEC and read here.
 """
 
 from __future__ import annotations
@@ -18,21 +19,12 @@ from typing import Any
 
 import numpy as np
 
-#: The axes ("x", "y", "z") each CheckpointFile stratum dataset extends along.
-STRATUM_AXES: dict[str, str] = {
-    "vertex": "",
-    "edge_x": "x",
-    "edge_y": "y",
-    "edge_z": "z",
-    "face_xy": "xy",
-    "face_xz": "xz",
-    "face_yz": "yz",
-    "element": "xyz",
-}
-
-
-def _text(value: Any) -> str:
-    return value.decode() if isinstance(value, bytes) else str(value)
+try:
+    from declib import post
+except ImportError as e:  # pragma: no cover - environment problem, not a code path
+    raise ImportError(
+        "advectiondec_tools needs DecLib's declib.post: put DecLib's python/ directory on PYTHONPATH"
+    ) from e
 
 
 def read_config(run_dir: str | Path) -> dict[str, Any]:
@@ -41,63 +33,6 @@ def read_config(run_dir: str | Path) -> dict[str, Any]:
 
     with open(Path(run_dir) / "config.yaml") as f:
         return yaml.safe_load(f)
-
-
-def read_mesh(h5: Any, name: str = "mesh") -> dict[str, Any]:
-    """The attributes of the mesh ``name`` of an open CheckpointFile.
-
-    Strings are decoded, ``cells``, ``lengths`` and ``origin`` are lists, and
-    ``boundary`` is a list with one entry per axis.
-    """
-    attrs = h5["meshes"][name].attrs
-    mesh: dict[str, Any] = {}
-    for key, value in attrs.items():
-        if isinstance(value, np.ndarray):
-            mesh[key] = value.tolist()
-        elif isinstance(value, (bytes, np.bytes_, str)):
-            mesh[key] = _text(value)
-        else:
-            mesh[key] = value.item() if hasattr(value, "item") else value
-    mesh["boundary"] = mesh["boundary"].split(",")
-    return mesh
-
-
-def form_times(h5: Any, name: str) -> list[float]:
-    """Times of the steps of the form ``name``; empty for a form saved once."""
-    group = h5["forms"][name]
-    return np.asarray(group["time"])[:, 0].tolist() if "time" in group else []
-
-
-def read_form(h5: Any, name: str, step: int | None = -1) -> dict[str, np.ndarray]:
-    """Cochain values of the form ``name`` of an open CheckpointFile, per stratum.
-
-    Keys are the stratum names (``vertex``, ``edge_x``, ..., ``element``).
-    Each array has shape (Nz, Ny, Nx) in 3D, (Ny, Nx) in 2D and (Nx,) in 1D,
-    one entry per cell (slowest axis first), followed by the fiber rank when
-    it is above 1. The plane the file repeats on periodic axes is dropped,
-    and on non-periodic axes a stratum keeps its N+1 planes.
-
-    ``step`` picks a step of a time series (negative counts from the end) and
-    is ignored for a form saved once.
-    """
-    group = h5["forms"][name]
-    mesh = read_mesh(h5, _text(group.attrs["mesh"]))
-    dim = int(mesh["dim"])
-    series = "time" in group
-    out: dict[str, np.ndarray] = {}
-    for stratum, extends in STRATUM_AXES.items():
-        if stratum not in group:
-            continue
-        data = group[stratum]
-        values = np.asarray(data[step] if series else data[()])
-        index: list[slice] = []
-        for a in reversed(range(dim)):  # dataset axes are z, y, x
-            axis = "xyz"[a]
-            n = int(mesh["cells"][a])
-            periodic = mesh["boundary"][a] == "periodic"
-            index.append(slice(0, n) if axis in extends or periodic else slice(0, n + 1))
-        out[stratum] = values[tuple(index)]
-    return out
 
 
 def read_diagnostics(run_dir: str | Path) -> dict[str, np.ndarray]:
@@ -114,7 +49,13 @@ def read_diagnostics(run_dir: str | Path) -> dict[str, np.ndarray]:
 
 @dataclass
 class Run:
-    """A run directory: its config, mesh, diagnostics and snapshots."""
+    """A run directory: its config, diagnostics, and forms through :mod:`declib.post`.
+
+    >>> run = Run("runs/rotate_density_2d")
+    >>> u = run.form("solution", step=-1)        # a declib.post.FormData
+    >>> post.norms(u)                            # the energy norm, as in run.diagnostics["l2_norm"]
+    >>> run.plot("solution")                     # last step, plot chosen by dimension and degree
+    """
 
     path: Path
 
@@ -126,43 +67,63 @@ class Run:
         """The run's CheckpointFile, ``run.h5``."""
         return self.path / "run.h5"
 
-    def _open(self) -> Any:
-        import h5py
-
-        return h5py.File(self.h5_path, "r")
-
     @property
     def config(self) -> dict[str, Any]:
         """The resolved config."""
         return read_config(self.path)
 
     @property
-    def mesh(self) -> dict[str, Any]:
-        """The mesh attributes (see read_mesh())."""
-        with self._open() as f:
-            return read_mesh(f)
-
-    @property
     def diagnostics(self) -> dict[str, np.ndarray]:
         """The diagnostics time series."""
         return read_diagnostics(self.path)
 
+    @property
+    def mesh(self) -> post.MeshData:
+        """The mesh (:func:`declib.post.load_mesh`)."""
+        return post.load_mesh(self.h5_path, "mesh")
+
     def forms(self) -> list[str]:
-        """Names of the saved forms."""
-        with self._open() as f:
-            return sorted(f["forms"].keys())
+        """Names of the saved forms: ``solution``, ``velocity`` and, if written, ``exact``."""
+        return sorted(post.list_forms(self.h5_path))
 
-    def snapshot_times(self, which: str = "solution") -> list[float]:
-        """Times of the snapshots of ``which``, in order."""
-        with self._open() as f:
-            return form_times(f, which)
+    def times(self, name: str = "solution") -> np.ndarray:
+        """Times of the snapshots of ``name``; empty for a form saved once (a steady velocity)."""
+        return post.list_forms(self.h5_path)[name]["times"]
 
-    def snapshot(self, index: int = -1, which: str = "solution") -> dict[str, np.ndarray]:
-        """Cochain values of snapshot ``index`` of ``which``, per stratum (see read_form()).
+    def form(self, name: str = "solution", step: int | slice | None = -1, *, time: float | None = None) -> post.FormData:
+        """Snapshots of ``name`` as a :class:`declib.post.FormData` (:func:`declib.post.load_form`).
 
-        ``which`` is ``"solution"``, ``"exact"`` or ``"velocity"``. The
-        snapshots of ``exact`` are those at which the exact solution is
-        known, so its indices need not match those of ``solution``.
+        ``step`` picks snapshots (negative counts from the end, None reads all
+        of them) and ``time`` the snapshot at a time. The snapshots of
+        ``exact`` are those at which the exact solution is known, so its
+        indices need not match those of ``solution``; ``time`` matches them.
+        A steady velocity is saved once: pass ``step=None``.
         """
-        with self._open() as f:
-            return read_form(f, which, index)
+        return post.load_form(self.h5_path, name, None if time is not None else step, time=time)
+
+    def plot(self, name: str = "solution", step: int = -1, **kwargs):
+        """Plot snapshot ``step`` of ``name`` with the :mod:`declib.post` plot for its dimension and degree.
+
+        ``plot_1d`` in 1D, ``plot_scalar_2d`` / ``plot_vector_2d`` in 2D and
+        ``plot_scalar_3d`` / ``plot_vector_3d`` in 3D (see
+        :func:`declib.post.default_plot`); ``kwargs`` go to that function.
+        A degree-1 form in 2D is drawn as the vector of a 1-form, except the
+        flux velocity, drawn as the flux vector; pass ``kind`` to override.
+        """
+        data = self.form(name, step if self.times(name).size else None)
+        return post.default_plot(data)(data, -1, **self._plot_kwargs(name, data.dim, data.degree, kwargs))
+
+    def animate(self, name: str = "solution", output: str | Path | None = None, **kwargs):
+        """Animate the snapshots of ``name`` (:func:`declib.post.animate`), with the defaults of :meth:`plot`."""
+        info = post.list_forms(self.h5_path)[name]
+        kwargs = self._plot_kwargs(name, self.mesh.dim, info["degree"], kwargs)
+        return post.animate(self.h5_path, name, output, **kwargs)
+
+    @staticmethod
+    def _plot_kwargs(name: str, dim: int, degree: int, kwargs: dict) -> dict:
+        kwargs = dict(kwargs)
+        if dim == 2 and degree == 1:
+            # AdvectionModelDEC reads 1-forms in 2D as u.dx (see Problem::project), and
+            # the flux velocity is the (n-1)-form i_X vol.
+            kwargs.setdefault("kind", "n_minus_one_form" if name == "velocity" else "one_form")
+        return kwargs
