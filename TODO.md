@@ -8,7 +8,7 @@ for straight and twisted k-forms α (k = 0..n, n = 1, 2, 3), built on [DecLib++]
 The solver is a C++ package on DecLib's C++ API; the workflow around it
 (configs, sweeps, batch runs, convergence studies, plotting) is Python.
 `README.md` lists what works now; this file lists what remains.
-Work is grouped into five milestones, in the order they
+Work is grouped into six milestones, in the order they
 are expected to happen. Each item says how to know it is done. Update this
 file in the same pull request that finishes, starts or discovers an item.
 
@@ -25,7 +25,7 @@ file in the same pull request that finishes, starts or discovers an item.
   the solver only through config files and output files, so it needs no
   bindings.
 - **Grids.** Structured `DMStag` grids from DecLib, uniform geometry,
-  periodic axes first. Both grid mappings (`straight_on_primal`,
+  periodic axes first; open axes with inflow data in Milestone 6. Both grid mappings (`straight_on_primal`,
   `twisted_on_primal`) are selectable.
 - **Lie derivative by Cartan's formula,** L_X = d i_X + i_X d, using
   `InteriorProduct` with `ExtrusionScheme` (centered, upwind, WENO3, WENO5,
@@ -235,17 +235,53 @@ center times the cochain value), which caps WENO at second order for
 tangent and cotangent fibers in non-affine flows, and it needs periodic
 grids.
 
+## Milestone 6: Open boundaries with inflow data
+
+Planned:
+
+- **Inflow data in DecLib.** A form carries *exterior values*: the de Rham
+  projection of a continuous form onto the cells of the ghost layers
+  beyond each non-periodic boundary (and the outer halves of dual cells cut
+  by it), stored beside the ghosted local vector and zero unless set. The
+  extrusion interior product reads them as the densities outside the
+  domain, but only on the upwind side of a face: inflow faces take the
+  data, outflow faces reconstruct from inside (the WENO reconstructions
+  with the substencils that stay inside, the centered one by one-sided
+  extrapolation). The velocity interpolation reads the vector field's
+  exterior values on both sides. `LieDerivative` builds the exterior values
+  of dα from those of α (d of the projection is the projection of dω), so
+  L_X gets inflow data in both Cartan terms.
+- **Scope.** Forms hosted on the primal complex: straight forms with
+  `straight_on_primal`, twisted forms with `twisted_on_primal` (the mapping
+  defaults to that on open grids). Dual-hosted forms need boundary fluxes
+  on their half cells and stay a DecLib TODO, as do tangent and cotangent
+  fibers (the velocity-gradient term is periodic-only) and the skew form.
+- **Config.** `mesh.boundary` per axis (`periodic` or `open`) and an
+  `inflow` section (`data: exact` or `zero`), in both readers; open grids
+  get one more ghost layer than the scheme's stencil width.
+- **Solver.** The right-hand side sets the inflow data of each stage at
+  its time from the exact solution (or zero), so time-dependent data enter
+  every stage. Mass and energy diagnostics change by the boundary fluxes;
+  bounds are still tracked.
+- **Done when:** a translated profile entering and leaving an open box
+  converges at the periodic orders for every degree, orientation and
+  reconstruction, within one order at outflow-limited L∞ for WENO5;
+  `solid_body` rotation on an open box converges at second order; studies
+  in `configs/convergence/`, an example config, and the README.
+
 ## Dependencies on DecLib
 
-Things this project may need from DecLib, to raise there rather than work
-around here:
+Things this project needs from DecLib are raised there rather than worked
+around here. Done so far: CMake packaging and an HDF5-enabled PETSc cache
+(DecLib#13), `declib.post` as an installable package (DecLib#27) with an L1
+norm (DecLib#29), proxy reconstruction of point values for plotting k-forms
+(`ProxyReconstruction`, `declib.post.proxy`), the `SnesResidual` returned
+by `NonlinearOperator::attach()` (DecLib#22), and the Lie derivative of
+bundle-valued forms (DecLib#31). Open:
 
-- CMake packaging and an HDF5-enabled PETSc cache: planned as the first
-  item of Milestone 1.
-- A reconstruction of point values / proxy vectors from cochains for
-  plotting k-forms with 0 < k < n.
-- Non-periodic boundaries with inflow data, if non-periodic test cases are
-  wanted (not planned in this first pass).
+- Inflow data on non-periodic grids (Milestone 6).
+- A higher-order fiber term for tangent and cotangent forms, and one on
+  non-periodic grids (DecLib's TODO).
 
 ## Open questions for Chris
 
