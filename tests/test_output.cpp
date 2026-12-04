@@ -89,6 +89,24 @@ time: {method: ssprk33, cfl: 0.4, final_time: 0.25}
     PetscCallAbort(PETSC_COMM_WORLD, VecMax(cell, nullptr, &t_last));
     PetscCallAbort(PETSC_COMM_WORLD, VecDestroy(&cell));
     EXPECT_NEAR(t_last, c.time.final_time, 1e-12);
+
+    // A finished run is marked complete, with its step count, MPI ranks and wall time.
+    PetscInt complete = 0, steps = 0, ranks = 0, nonlinear = -1;
+    Real wall_time = -1;
+    PetscCallAbort(PETSC_COMM_WORLD, PetscViewerHDF5ReadAttribute(h5, "/diagnostics", "complete", PETSC_INT, nullptr, &complete));
+    PetscCallAbort(PETSC_COMM_WORLD, PetscViewerHDF5ReadAttribute(h5, "/diagnostics", "steps", PETSC_INT, nullptr, &steps));
+    PetscCallAbort(PETSC_COMM_WORLD, PetscViewerHDF5ReadAttribute(h5, "/diagnostics", "ranks", PETSC_INT, nullptr, &ranks));
+    PetscCallAbort(PETSC_COMM_WORLD,
+                   PetscViewerHDF5ReadAttribute(h5, "/diagnostics", "wall_time", PETSC_REAL, nullptr, &wall_time));
+    PetscCallAbort(PETSC_COMM_WORLD, PetscViewerHDF5ReadAttribute(h5, "/diagnostics", "nonlinear_iterations", PETSC_INT,
+                                                                  nullptr, &nonlinear));
+    int size = 1;
+    MPI_Comm_size(PETSC_COMM_WORLD, &size);
+    EXPECT_EQ(complete, 1);
+    EXPECT_EQ(nonlinear, 0); // explicit
+    EXPECT_EQ(steps, r.steps);
+    EXPECT_EQ(ranks, size);
+    EXPECT_GT(wall_time, 0);
     file->close();
     if (rank == 0) {
         EXPECT_TRUE(std::filesystem::exists(c.output.directory + "/config.yaml"));

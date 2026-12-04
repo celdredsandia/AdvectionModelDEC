@@ -1,0 +1,23 @@
+# Reconstruction x initial condition x time method on the 1D translation:
+# 4 x 3 x 3 = 36 runs, less the excluded ones. A box shows the over- and
+# undershoots of each reconstruction; the implicit methods take a larger CFL.
+#
+#   advect-runs sweep configs/sweeps/translate_1d.yaml -o runs/translate_1d
+#   advect-runs run runs/translate_1d -j 4 --advect build/advect
+#   advect-runs summary runs/translate_1d --no-write
+name: translate_1d
+base: ../examples/translate_1d.yaml
+set:
+  output.diagnostics_every: 16
+sweep:
+  discretization.reconstruction: [centered, upwind, weno3, weno5]
+  initial_condition:
+    sine: {profile: sine}
+    bell: {profile: cosine_bell, params: {radius: 0.2}}
+    box: {profile: box, params: {half_widths: 0.15}}
+  zip:
+    time.method: [ssprk33, ssprk104, sdirk3]
+    time.cfl: [0.5, 0.5, 2.0]
+exclude:
+  # Centered differences without dissipation ring badly at a jump.
+  - {discretization.reconstruction: centered, initial_condition: box}

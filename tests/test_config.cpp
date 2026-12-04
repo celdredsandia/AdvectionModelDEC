@@ -1,3 +1,6 @@
+#include <map>
+#include <string>
+
 #include <gtest/gtest.h>
 
 #include "advectiondec/config.hpp"
@@ -40,6 +43,7 @@ initial_condition: {profile: gaussian, params: {center: [0.5, 0.5], width: 0.1},
 discretization: {reconstruction: weno3, weno_epsilon: 0.1, velocity_order: 4}
 time: {method: ssprk22, cfl: 0.3, scale_cfl_by_ssp: false, final_time: 0.5}
 output: {directory: out/rot, diagnostics_every: 5, snapshots_every: 10, write_exact: false}
+run: {ranks: 4, petsc_options: {-time_ksp_type: gmres, time_snes_mf_operator: 0}}
 )");
     const std::string y = to_yaml(c);
     EXPECT_EQ(to_yaml(parse_config(y)), y);
@@ -49,6 +53,22 @@ output: {directory: out/rot, diagnostics_every: 5, snapshots_every: 10, write_ex
     EXPECT_FALSE(d.output.write_exact);
     EXPECT_FALSE(d.time.scale_cfl_by_ssp);
     EXPECT_EQ(d.discretization.lie_form, "cartan");
+    EXPECT_EQ(d.run.ranks, 4);
+    EXPECT_EQ(d.run.petsc_options, (std::map<std::string, std::string>{{"time_ksp_type", "gmres"},
+                                                                        {"time_snes_mf_operator", "0"}}));
+}
+
+TEST(Config, RunOptionsDefaultAndValidate)
+{
+    const Config c = parse_config(minimal);
+    EXPECT_EQ(c.run.ranks, 1);
+    EXPECT_TRUE(c.run.petsc_options.empty());
+    EXPECT_THROW((void)parse_config(std::string(minimal) + "run: {ranks: 0}"), ConfigError);
+    EXPECT_THROW((void)parse_config(std::string(minimal) + "run: {seed: 1}"), ConfigError);
+    EXPECT_THROW((void)parse_config(std::string(minimal) + "run: {petsc_options: [a, b]}"), ConfigError);
+    EXPECT_THROW((void)parse_config(std::string(minimal) + "run: {petsc_options: {a: [1, 2]}}"), ConfigError);
+    EXPECT_THROW((void)parse_config(std::string(minimal) + "run: {petsc_options: {--a: 1}}"), ConfigError);
+    EXPECT_THROW((void)parse_config(std::string(minimal) + "run: {petsc_options: {\"a b\": 1}}"), ConfigError);
 }
 
 TEST(Config, SkewFormNeedsCenteredAndASteadyDivergenceFreeField)

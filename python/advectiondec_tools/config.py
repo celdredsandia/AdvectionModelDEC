@@ -1,0 +1,593 @@
+"""The run config schema, mirroring the C++ reader (``include/advectiondec/config.hpp``).
+
+A config is a YAML mapping with the sections ``mesh``, ``form``, ``velocity``,
+``initial_condition``, ``discretization``, ``time``, ``output`` and ``run``.
+:func:`load_config` / :meth:`Config.from_dict` validate it as ``advect``
+does, so a sweep finds a bad config before any run starts, and fill in every
+default; :meth:`Config.to_dict` gives the resolved config in the shape
+``advect --check`` prints (the ``config.yaml`` a run writes). A test runs
+both readers on the same configs, so the two cannot drift silently.
+
+Errors are :class:`ConfigError` with the dotted key at fault, as in C++::
+
+    ConfigError: mesh.cells: needs one entry per axis
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+from dataclasses import field as _field
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "Config",
+    "ConfigError",
+    "DiscretizationConfig",
+    "FormConfig",
+    "InitialConditionConfig",
+    "MeshConfig",
+    "OutputConfig",
+    "RunOptions",
+    "TimeConfig",
+    "VelocityConfig",
+    "load_config",
+    "time_method_ssp_coefficient",
+    "validate_time_method",
+]
+
+
+class ConfigError(ValueError):
+    """A config that does not validate; the message starts with the dotted key at fault."""
+
+
+Params = dict[str, list[float]]
+
+MAPPINGS = ("straight_on_primal", "twisted_on_primal")
+ORIENTATIONS = ("straight", "twisted")
+REPRESENTATIONS = ("flux", "vector")
+RECONSTRUCTIONS = ("centered", "upwind", "weno3", "weno5")
+LIE_FORMS = ("cartan", "skew")
+VELOCITY_FIELDS = ("constant", "solid_body", "deformation", "compressible")
+PROFILES = ("sine", "gaussian", "cosine_bell", "box")
+IMPLICIT_METHODS = ("implicit_midpoint", "crank_nicolson", "sdirk2", "sdirk3")
+
+
+# --- small readers -------------------------------------------------------------------------------
+
+
+def _fail(where: str, what: str):
+    raise ConfigError(f"{where}: {what}")
+
+
+def _mapping(node: Any, where: str, allowed: tuple[str, ...]) -> dict:
+    if node is None:
+        return {}
+    if not isinstance(node, dict):
+        _fail(where, "expected a mapping")
+    for key in node:
+        if key not in allowed:
+            _fail(where, f"unknown key '{key}' (allowed: {', '.join(sorted(allowed))})")
+    return node
+
+
+def _number(v: Any, where: str) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        _fail(where, "invalid value")
+    return float(v)
+
+
+def _integer(v: Any, where: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, int):
+        _fail(where, "invalid value")
+    return v
+
+
+def _string(v: Any, where: str) -> str:
+    if not isinstance(v, str):
+        _fail(where, "invalid value")
+    return v
+
+
+def _boolean(v: Any, where: str) -> bool:
+    if not isinstance(v, bool):
+        _fail(where, "invalid value")
+    return v
+
+
+def _list(v: Any, where: str, item) -> list:
+    values = v if isinstance(v, list) else [v]
+    try:
+        return [item(x, where) for x in values]
+    except ConfigError:
+        _fail(where, "expected a number or a list of numbers")
+
+
+def _params(node: Any, where: str) -> Params:
+    if node is None:
+        return {}
+    if not isinstance(node, dict):
+        _fail(where, "expected a mapping")
+    return {str(k): _list(v, f"{where}.{k}", _number) for k, v in node.items()}
+
+
+def _one_of(value: str, where: str, allowed: tuple[str, ...]):
+    if value not in allowed:
+        _fail(where, f"'{value}' is not one of {', '.join(allowed)}")
+
+
+class _ParamReader:
+    """Mirrors ParamReader in src/fields.cpp: known names, value counts, no leftovers."""
+
+    def __init__(self, params: Params, where: str):
+        self.params, self.where, self.used = params, where, set()
+
+    def vector(self, key: str, size: int) -> list[float] | None:
+        self.used.add(key)
+        v = self.params.get(key)
+        if v is not None and len(v) != size:
+            _fail(f"{self.where}.{key}", f"needs {size} value(s)")
+        return v
+
+    def scalar(self, key: str) -> float | None:
+        self.used.add(key)
+        v = self.params.get(key)
+        if v is not None and len(v) != 1:
+            _fail(f"{self.where}.{key}", "needs 1 value")
+        return None if v is None else v[0]
+
+    def finish(self):
+        for k in self.params:
+            if k not in self.used:
+                _fail(self.where, f"unknown parameter '{k}' (allowed: {', '.join(sorted(self.used))})")
+
+
+# --- time methods ----------------------------------------------------------------------------------
+
+_SSPRK = re.compile(r"ssprk([1-9][0-9]{0,2})([0-9])")
+
+
+def validate_time_method(name: str) -> None:
+    """Raise :class:`ConfigError` unless ``name`` is a method of ``make_stepper`` (src/stepper.cpp)."""
+    if name in ("forward_euler", "ssprk33", "ssprk104", "rk4") + IMPLICIT_METHODS:
+        return
+    m = _SSPRK.fullmatch(name)
+    if m:
+        s, p = int(m.group(1)), int(m.group(2))
+        if p == 2 and s >= 2:
+            return
+        if p == 3 and math.isqrt(s) ** 2 == s and s >= 4:
+            return
+    _fail(
+        "time.method",
+        f"unknown time method '{name}' (known: forward_euler, ssprk<s>2 for s >= 2, ssprk33, "
+        "ssprk<m*m>3 for m >= 2, ssprk104, rk4, implicit_midpoint, crank_nicolson, sdirk2, sdirk3)",
+    )
+
+
+def time_method_ssp_coefficient(name: str) -> float:
+    """The SSP coefficient C of a time method (0 for methods that are not SSP), as in C++."""
+    validate_time_method(name)
+    if name == "forward_euler" or name == "ssprk33":
+        return 1.0
+    if name == "ssprk104":
+        return 6.0
+    m = _SSPRK.fullmatch(name)
+    if m:
+        s, p = int(m.group(1)), int(m.group(2))
+        return float(s - 1) if p == 2 else float(s - math.isqrt(s))
+    return 0.0
+
+
+# --- sections --------------------------------------------------------------------------------------
+
+
+@dataclass
+class MeshConfig:
+    """The grid: a periodic box ``[origin, origin + lengths]`` with uniform cells."""
+
+    dim: int = 1
+    cells: list[int] = _field(default_factory=list)
+    lengths: list[float] = _field(default_factory=list)
+    origin: list[float] = _field(default_factory=list)
+    mapping: str = "straight_on_primal"
+
+
+@dataclass
+class FormConfig:
+    """The advected scalar k-form."""
+
+    degree: int = 0
+    orientation: str = "straight"
+
+
+@dataclass
+class VelocityConfig:
+    """The advecting velocity field."""
+
+    field: str = "constant"
+    representation: str = "flux"
+    params: Params = _field(default_factory=dict)
+
+
+@dataclass
+class InitialConditionConfig:
+    """The initial k-form ``f(x) sum_I c_I dx^I``."""
+
+    profile: str = "sine"
+    params: Params = _field(default_factory=dict)
+    components: list[float] = _field(default_factory=list)
+
+
+@dataclass
+class DiscretizationConfig:
+    """The interior product scheme."""
+
+    reconstruction: str = "weno5"
+    weno_epsilon: float = 1.0
+    velocity_order: int = 2
+    lie_form: str = "cartan"
+
+
+@dataclass
+class TimeConfig:
+    """Time integration."""
+
+    method: str = "ssprk33"
+    cfl: float = 0.5
+    scale_cfl_by_ssp: bool = True
+    dt: float = 0.0
+    final_time: float = 1.0
+
+
+@dataclass
+class OutputConfig:
+    """What a run writes."""
+
+    directory: str = "output"
+    diagnostics_every: int = 1
+    snapshots_every: int = 0
+    write_exact: bool = True
+
+
+@dataclass
+class RunOptions:
+    """How a run is launched: MPI ranks for the batch runner, and PETSc options (no leading ``-``)."""
+
+    ranks: int = 1
+    petsc_options: dict[str, str] = _field(default_factory=dict)
+
+
+_SECTIONS = ("name", "mesh", "form", "velocity", "initial_condition", "discretization", "time", "output", "run")
+
+
+@dataclass
+class Config:
+    """A complete, validated run configuration (see the module docstring)."""
+
+    name: str = "run"
+    mesh: MeshConfig = _field(default_factory=MeshConfig)
+    form: FormConfig = _field(default_factory=FormConfig)
+    velocity: VelocityConfig = _field(default_factory=VelocityConfig)
+    initial_condition: InitialConditionConfig = _field(default_factory=InitialConditionConfig)
+    discretization: DiscretizationConfig = _field(default_factory=DiscretizationConfig)
+    time: TimeConfig = _field(default_factory=TimeConfig)
+    output: OutputConfig = _field(default_factory=OutputConfig)
+    run: RunOptions = _field(default_factory=RunOptions)
+
+    # -- reading --
+
+    @classmethod
+    def from_dict(cls, d: Any) -> Config:
+        """Read and validate a config mapping (as loaded from YAML); raises :class:`ConfigError`."""
+        if d is None:
+            raise ConfigError("config is empty")
+        root = _mapping(d, "config", _SECTIONS)
+        c = cls()
+        if "name" in root:
+            v = root["name"]
+            if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+                _fail("config.name", "invalid value")
+            c.name = str(v)
+
+        if "mesh" not in root:
+            _fail("config", "missing 'mesh'")
+        m = _mapping(root["mesh"], "mesh", ("dim", "cells", "lengths", "origin", "mapping"))
+        if "dim" in m:
+            c.mesh.dim = _integer(m["dim"], "mesh.dim")
+        if "cells" in m:
+            c.mesh.cells = _list(m["cells"], "mesh.cells", _integer)
+            if not isinstance(m["cells"], list):
+                c.mesh.cells = c.mesh.cells * c.mesh.dim
+        if "lengths" in m:
+            c.mesh.lengths = _list(m["lengths"], "mesh.lengths", _number)
+        if "origin" in m:
+            c.mesh.origin = _list(m["origin"], "mesh.origin", _number)
+        if "mapping" in m:
+            c.mesh.mapping = _string(m["mapping"], "mesh.mapping")
+
+        f = _mapping(root.get("form"), "form", ("degree", "orientation"))
+        if "degree" in f:
+            c.form.degree = _integer(f["degree"], "form.degree")
+        if "orientation" in f:
+            c.form.orientation = _string(f["orientation"], "form.orientation")
+
+        v = _mapping(root.get("velocity"), "velocity", ("field", "representation", "params"))
+        if "field" in v:
+            c.velocity.field = _string(v["field"], "velocity.field")
+        if "representation" in v:
+            c.velocity.representation = _string(v["representation"], "velocity.representation")
+        c.velocity.params = _params(v.get("params"), "velocity.params")
+
+        ic = _mapping(root.get("initial_condition"), "initial_condition", ("profile", "params", "components"))
+        if "profile" in ic:
+            c.initial_condition.profile = _string(ic["profile"], "initial_condition.profile")
+        c.initial_condition.params = _params(ic.get("params"), "initial_condition.params")
+        if "components" in ic:
+            c.initial_condition.components = _list(ic["components"], "initial_condition.components", _number)
+
+        dd = _mapping(
+            root.get("discretization"),
+            "discretization",
+            ("reconstruction", "weno_epsilon", "velocity_order", "lie_form"),
+        )
+        if "reconstruction" in dd:
+            c.discretization.reconstruction = _string(dd["reconstruction"], "discretization.reconstruction")
+        if "weno_epsilon" in dd:
+            c.discretization.weno_epsilon = _number(dd["weno_epsilon"], "discretization.weno_epsilon")
+        if "velocity_order" in dd:
+            c.discretization.velocity_order = _integer(dd["velocity_order"], "discretization.velocity_order")
+        if "lie_form" in dd:
+            c.discretization.lie_form = _string(dd["lie_form"], "discretization.lie_form")
+
+        t = _mapping(root.get("time"), "time", ("method", "cfl", "scale_cfl_by_ssp", "dt", "final_time"))
+        if "method" in t:
+            c.time.method = _string(t["method"], "time.method")
+        if "cfl" in t:
+            c.time.cfl = _number(t["cfl"], "time.cfl")
+        if "scale_cfl_by_ssp" in t:
+            c.time.scale_cfl_by_ssp = _boolean(t["scale_cfl_by_ssp"], "time.scale_cfl_by_ssp")
+        if "dt" in t:
+            c.time.dt = _number(t["dt"], "time.dt")
+        if "final_time" in t:
+            c.time.final_time = _number(t["final_time"], "time.final_time")
+
+        o = _mapping(root.get("output"), "output", ("directory", "diagnostics_every", "snapshots_every", "write_exact"))
+        if "directory" in o:
+            c.output.directory = _string(o["directory"], "output.directory")
+        if "diagnostics_every" in o:
+            c.output.diagnostics_every = _integer(o["diagnostics_every"], "output.diagnostics_every")
+        if "snapshots_every" in o:
+            c.output.snapshots_every = _integer(o["snapshots_every"], "output.snapshots_every")
+        if "write_exact" in o:
+            c.output.write_exact = _boolean(o["write_exact"], "output.write_exact")
+
+        r = _mapping(root.get("run"), "run", ("ranks", "petsc_options"))
+        if "ranks" in r:
+            c.run.ranks = _integer(r["ranks"], "run.ranks")
+        if r.get("petsc_options") is not None:
+            po = r["petsc_options"]
+            if not isinstance(po, dict):
+                _fail("run.petsc_options", "expected a mapping")
+            for key, value in po.items():
+                key = str(key).removeprefix("-")
+                if isinstance(value, (dict, list)) or value is None:
+                    _fail(f"run.petsc_options.{key}", "expected a single value")
+                c.run.petsc_options[key] = _yaml_scalar_text(value)
+
+        c._validate()
+        return c
+
+    def _validate(self) -> None:
+        """Mirrors validate() in src/config.cpp and the field and profile factories in src/fields.cpp."""
+        m = self.mesh
+        if not 1 <= m.dim <= 3:
+            _fail("mesh.dim", "must be 1, 2 or 3")
+        if len(m.cells) != m.dim:
+            _fail("mesh.cells", "needs one entry per axis")
+        if any(n < 4 for n in m.cells):
+            _fail("mesh.cells", "needs at least 4 cells per axis")
+        if not m.lengths:
+            m.lengths = [1.0] * m.dim
+        if not m.origin:
+            m.origin = [0.0] * m.dim
+        if len(m.lengths) != m.dim:
+            _fail("mesh.lengths", "needs one entry per axis")
+        if len(m.origin) != m.dim:
+            _fail("mesh.origin", "needs one entry per axis")
+        if not all(L > 0 for L in m.lengths):
+            _fail("mesh.lengths", "must be positive")
+        _one_of(m.mapping, "mesh.mapping", MAPPINGS)
+
+        if not 0 <= self.form.degree <= m.dim:
+            _fail("form.degree", "must be between 0 and mesh.dim")
+        _one_of(self.form.orientation, "form.orientation", ORIENTATIONS)
+        _one_of(self.velocity.representation, "velocity.representation", REPRESENTATIONS)
+
+        d = self.discretization
+        _one_of(d.reconstruction, "discretization.reconstruction", RECONSTRUCTIONS)
+        if not d.weno_epsilon > 0:
+            _fail("discretization.weno_epsilon", "must be positive")
+        if d.velocity_order not in (2, 4, 6):
+            _fail("discretization.velocity_order", "must be 2, 4 or 6")
+        _one_of(d.lie_form, "discretization.lie_form", LIE_FORMS)
+        if d.lie_form == "skew" and d.reconstruction != "centered":
+            _fail("discretization.lie_form", "skew needs discretization.reconstruction: centered")
+
+        t = self.time
+        if not t.final_time > 0:
+            _fail("time.final_time", "must be positive")
+        if t.dt < 0:
+            _fail("time.dt", "must not be negative")
+        if t.dt == 0 and not t.cfl > 0:
+            _fail("time.cfl", "must be positive when time.dt is not set")
+        validate_time_method(t.method)
+
+        if self.run.ranks < 1:
+            _fail("run.ranks", "must be at least 1")
+        for k, v in self.run.petsc_options.items():
+            if not k or k[0] in " \t-" or any(ch in k for ch in " \t"):
+                _fail("run.petsc_options", f"invalid option name '{k}'")
+            if any(ch in v for ch in '"\\\n'):
+                _fail(f"run.petsc_options.{k}", "values may not contain quotes, backslashes or newlines")
+
+        o = self.output
+        if o.diagnostics_every < 1:
+            _fail("output.diagnostics_every", "must be at least 1")
+        if o.snapshots_every < 0:
+            _fail("output.snapshots_every", "must not be negative")
+
+        steady, divergence_free = self._validate_velocity()
+        if d.lie_form == "skew" and not (steady and divergence_free):
+            _fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field")
+        self._validate_initial_condition()
+
+    def _validate_velocity(self) -> tuple[bool, bool]:
+        n, v = self.mesh.dim, self.velocity
+        p = _ParamReader(v.params, "velocity.params")
+        if v.field == "constant":
+            p.vector("velocity", n)
+            steady, divergence_free = True, True
+        elif v.field == "solid_body":
+            if n < 2:
+                _fail("velocity.field", "solid_body needs dim 2 or 3")
+            p.scalar("omega")
+            p.vector("center", n)
+            if n == 3:
+                axis = p.vector("axis", 3)
+                if axis is not None and not math.hypot(*axis) > 0:
+                    _fail("velocity.params.axis", "must be non-zero")
+            steady, divergence_free = True, True
+        elif v.field == "deformation":
+            if n < 2:
+                _fail("velocity.field", "deformation needs dim 2 or 3")
+            period = p.scalar("period")
+            if period is not None and not period > 0:
+                _fail("velocity.params.period", "must be positive")
+            steady, divergence_free = False, True
+        elif v.field == "compressible":
+            eps = p.scalar("epsilon")
+            speed = p.scalar("speed")
+            axis = p.scalar("axis")
+            if axis is not None and axis != round(axis):
+                _fail("velocity.params.axis", "must be an integer")
+            if eps is not None and not abs(eps) < 1:
+                _fail("velocity.params.epsilon", "must satisfy |epsilon| < 1")
+            if speed is not None and not speed != 0:
+                _fail("velocity.params.speed", "must be non-zero")
+            if axis is not None and not 0 <= axis < n:
+                _fail("velocity.params.axis", "must be an axis of the mesh")
+            steady, divergence_free = True, (0.5 if eps is None else eps) == 0
+        else:
+            _fail("velocity.field", f"unknown field '{v.field}' (known: {', '.join(VELOCITY_FIELDS)})")
+        p.finish()
+        return steady, divergence_free
+
+    def _validate_initial_condition(self) -> None:
+        n, ic = self.mesh.dim, self.initial_condition
+        p = _ParamReader(ic.params, "initial_condition.params")
+        if ic.profile == "sine":
+            p.vector("wavenumbers", n)
+            p.scalar("offset")
+        elif ic.profile in ("gaussian", "cosine_bell"):
+            p.vector("center", n)
+            s = p.scalar("width" if ic.profile == "gaussian" else "radius")
+            if s is not None and not s > 0:
+                _fail("initial_condition.params", "width or radius must be positive")
+        elif ic.profile == "box":
+            p.vector("center", n)
+            p.vector("half_widths", n)
+        else:
+            _fail("initial_condition.profile", f"unknown profile '{ic.profile}' (known: {', '.join(PROFILES)})")
+        p.finish()
+        count = math.comb(n, self.form.degree)
+        if ic.components and len(ic.components) != count:
+            _fail(
+                "initial_condition.components",
+                f"a {self.form.degree}-form in {n}D has {count} component(s)",
+            )
+
+    # -- writing --
+
+    def to_dict(self) -> dict[str, Any]:
+        """The resolved config, every default filled in, in the shape ``advect --check`` prints."""
+        ic: dict[str, Any] = {"profile": self.initial_condition.profile, "params": dict(self.initial_condition.params)}
+        if self.initial_condition.components:
+            ic["components"] = list(self.initial_condition.components)
+        return {
+            "name": self.name,
+            "mesh": {
+                "dim": self.mesh.dim,
+                "cells": list(self.mesh.cells),
+                "lengths": list(self.mesh.lengths),
+                "origin": list(self.mesh.origin),
+                "mapping": self.mesh.mapping,
+            },
+            "form": {"degree": self.form.degree, "orientation": self.form.orientation},
+            "velocity": {
+                "field": self.velocity.field,
+                "representation": self.velocity.representation,
+                "params": dict(self.velocity.params),
+            },
+            "initial_condition": ic,
+            "discretization": {
+                "reconstruction": self.discretization.reconstruction,
+                "weno_epsilon": self.discretization.weno_epsilon,
+                "velocity_order": self.discretization.velocity_order,
+                "lie_form": self.discretization.lie_form,
+            },
+            "time": {
+                "method": self.time.method,
+                "cfl": self.time.cfl,
+                "scale_cfl_by_ssp": self.time.scale_cfl_by_ssp,
+                "dt": self.time.dt,
+                "final_time": self.time.final_time,
+            },
+            "output": {
+                "directory": self.output.directory,
+                "diagnostics_every": self.output.diagnostics_every,
+                "snapshots_every": self.output.snapshots_every,
+                "write_exact": self.output.write_exact,
+            },
+            "run": {"ranks": self.run.ranks, "petsc_options": dict(self.run.petsc_options)},
+        }
+
+    def to_yaml(self) -> str:
+        """The resolved config as YAML; ``advect`` reads it back to the same config."""
+        import yaml
+
+        return yaml.safe_dump(self.to_dict(), sort_keys=False, default_flow_style=None)
+
+    def write(self, path: str | Path) -> None:
+        """Write :meth:`to_yaml` to ``path``."""
+        Path(path).write_text(self.to_yaml())
+
+    @property
+    def implicit(self) -> bool:
+        """Whether the time method is implicit (a run that takes PETSc solver options)."""
+        return self.time.method in IMPLICIT_METHODS
+
+
+def _yaml_scalar_text(value: Any) -> str:
+    """The text of a YAML scalar as yaml-cpp's ``Scalar()`` gives it, for the common cases."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer() and abs(value) < 1e16:
+        return repr(value)  # 1.0 stays "1.0"
+    return str(value)
+
+
+def load_config(source: str | Path | dict) -> Config:
+    """Read and validate a config from a YAML file or a mapping."""
+    if isinstance(source, dict):
+        return Config.from_dict(source)
+    import yaml
+
+    with open(source) as f:
+        try:
+            d = yaml.safe_load(f)
+        except yaml.YAMLError as e:
+            raise ConfigError(f"YAML: {e}") from e
+    return Config.from_dict(d)

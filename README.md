@@ -8,8 +8,9 @@ for straight and twisted k-forms α on periodic structured grids in 1D, 2D
 and 3D, with discrete exterior calculus from
 [DecLib++](https://github.com/celdredsandia/DecLib). The solver is a C++
 library and an executable, `advect`, that runs one simulation from one YAML
-config. A Python package, `advectiondec_tools`, reads the run directories it
-writes.
+config. A Python package, `advectiondec_tools`, validates configs, expands
+parameter sweeps, runs them in batches, summarizes them, and reads the run
+directories `advect` writes.
 
 ## Status
 
@@ -50,7 +51,15 @@ writes.
   `CheckpointFile` with the mesh, the solution, exact solution and velocity
   as time series of forms, and the diagnostics; plus `run.xdmf` for
   ParaView and VisIt in 2D and 3D. The files do not depend on the number of
-  MPI ranks, and C++ reloads them with `declib::CheckpointFile`.
+  MPI ranks, and C++ reloads them with `declib::CheckpointFile`. A finished
+  run is marked complete with its step count, MPI ranks, wall time and
+  implicit solver iterations.
+- **Workflow** (`advect-runs`, Python): the config schema, checked against
+  the C++ reader; sweep files (Cartesian products, zipped lists, labelled
+  options, exclusions) expanded into one config per run; a batch runner
+  (several runs at a time, each under `mpiexec` with its own rank count and
+  PETSc options, skipping finished runs); and `summary.h5`, the options and
+  first and last diagnostics of every run of a sweep, read back as a table.
 
 Measured L2 convergence rates at fixed CFL with SSPRK(3,3) (from the
 tests): upwind 0.94, centered 2.0, WENO5 3.7 (time-limited) in 1D;
@@ -60,8 +69,8 @@ time-dependent flows. Every time method measures its design order in time
 on the advection problem, and the skew form with implicit midpoint keeps
 the energy constant to below 1e-12 relative at CFL 2.
 
-[`TODO.md`](TODO.md) lists what remains: YAML sweeps and batch runs,
-convergence studies and plotting, and bundle-valued forms.
+[`TODO.md`](TODO.md) lists what remains: convergence studies and plotting,
+and bundle-valued forms.
 
 ## Building
 
@@ -86,14 +95,17 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-The Python tools read and plot runs with DecLib's `declib.post` (h5py and
-NumPy only, no PETSc), which is not on PyPI: put DecLib's `python/`
-directory on `PYTHONPATH`. Then `pip install -e "python[test]"` (or
-`"python[plot]"` for matplotlib and pyvista) and
-`PYTHONPATH=DecLib/python python -m pytest python/tests`; with
-`ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs` the tests also read and plot
-the example runs that `ctest` wrote, and check the solver's diagnostics
-against `declib.post`'s norms.
+The Python tools: `pip install -e "python[test]"` (or `"python[plot]"` for
+matplotlib and pyvista). Configs, sweeps, runs and summaries need only
+NumPy, h5py and PyYAML; reading meshes and forms needs DecLib's
+`declib.post` (h5py and NumPy, no PETSc), not on PyPI: put DecLib's
+`python/` directory on `PYTHONPATH`. Then
+`PYTHONPATH=DecLib/python python -m pytest python/tests`. With
+`ADVECTIONDEC_ADVECT=build/advect` the tests also check the Python schema
+against `advect --check` and run the example sweep, and with
+`ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs` they read and plot the example
+runs that `ctest` wrote and check the solver's diagnostics against
+`declib.post`'s norms.
 
 ## Running
 
@@ -103,7 +115,10 @@ mpiexec -n 4 ./build/advect configs/examples/rotate_density_2d.yaml --output run
 ```
 
 PETSc options can follow the config path, for example
-`-time_snes_monitor -time_pc_type hypre` for an implicit method. A config:
+`-time_snes_monitor -time_pc_type hypre` for an implicit method, or go in
+the config's `run.petsc_options` (the command line wins).
+`advect --check config.yaml` validates a config and prints it with every
+default filled in. A config:
 
 ```yaml
 name: rotate_density_2d
@@ -114,6 +129,7 @@ initial_condition: {profile: cosine_bell, params: {center: [0.5, 0.75], radius: 
 discretization: {reconstruction: weno5, weno_epsilon: 1, velocity_order: 2}
 time: {method: ssprk33, cfl: 0.4, final_time: 1.0}
 output: {directory: runs/rotate_density_2d, diagnostics_every: 10, snapshots_every: 50}
+run: {ranks: 1, petsc_options: {}}   # ranks: what advect-runs launches it on
 ```
 
 Unknown keys and parameters are errors. The fields, profiles and their
@@ -148,6 +164,52 @@ auto M = file->load_manifold("mesh");
 declib::Form alpha = file->load(M->space(2, declib::Orientation::Twisted), "solution");  // last step
 ```
 
+## Sweeps and batch runs
+
+A sweep file varies dotted keys of a base config
+([`configs/sweeps/translate_1d.yaml`](configs/sweeps/translate_1d.yaml)):
+
+```yaml
+name: translate_1d
+base: ../examples/translate_1d.yaml       # or an inline config
+set: {output.diagnostics_every: 16}       # in every run
+sweep:
+  discretization.reconstruction: [centered, upwind, weno3, weno5]
+  initial_condition:                      # labelled options replace the whole section
+    sine: {profile: sine}
+    bell: {profile: cosine_bell, params: {radius: 0.2}}
+    box: {profile: box, params: {half_widths: 0.15}}
+  zip:                                    # these advance together
+    time.method: [ssprk33, ssprk104, sdirk3]
+    time.cfl: [0.5, 0.5, 2.0]
+exclude:
+  - {discretization.reconstruction: centered, initial_condition: box}
+```
+
+```bash
+advect-runs sweep configs/sweeps/translate_1d.yaml -o runs/translate_1d   # 33 run configs
+advect-runs run runs/translate_1d -j 4 --advect build/advect              # then writes summary.h5
+advect-runs summary runs/translate_1d --no-write                          # print the table
+advect-runs run runs/translate_1d --ranks 2 --mpiexec "mpiexec --oversubscribe" -- -time_snes_monitor
+advect-runs check my_config.yaml --advect build/advect                    # Python and C++ readers
+```
+
+`sweep` writes `<dir>/<run>/input.yaml` for each run, named after its
+options (`reconstruction-weno5__initial_condition-box__method-sdirk3`), and
+the manifest `<dir>/sweep.yaml`; every config is validated before anything
+is written. `run` takes sweep directories, run directories or config files,
+runs `jobs` at a time, logs each run to `<run>/advect.log`, keeps going past
+failures, and skips runs whose `run.h5` is marked complete by a run of the
+same config. In Python:
+
+```python
+from advectiondec_tools import read_summary
+
+s = read_summary("runs/translate_1d")
+s.params["discretization.reconstruction"], s.final["l2_error"], s.info["wall_time"]
+print(s.table())                         # or s.to_pandas() with pandas installed
+```
+
 ## Layout
 
 | Path | Contents |
@@ -156,6 +218,7 @@ declib::Form alpha = file->load(M->space(2, declib::Orientation::Twisted), "solu
 | `apps/advect.cpp` | The `advect` executable |
 | `tests/` | GoogleTest suite (run on 1 and 2 MPI ranks) and the example runs |
 | `configs/examples/` | Example configs |
+| `configs/sweeps/` | Example sweep files |
 | `python/` | `advectiondec_tools` and its tests |
 | `TODO.md` | The plan and what remains |
 | `AGENTS.md` | Guidance for coding agents |

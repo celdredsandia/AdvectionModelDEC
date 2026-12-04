@@ -180,9 +180,14 @@ TEST(Time, ImplicitWenoConvergesOnNonsmoothData)
     c.time.cfl = 3;
     c.time.final_time = 0.1;
     const RunResult jfnk = run(c, PETSC_COMM_WORLD, false);
-    PetscCallAbort(PETSC_COMM_WORLD, PetscOptionsSetValue(nullptr, "-time_snes_mf_operator", "0"));
+    // The PETSc options of the config hold for the run only.
+    c.run.petsc_options["time_snes_mf_operator"] = "0";
     const RunResult picard = run(c, PETSC_COMM_WORLD, false);
-    PetscCallAbort(PETSC_COMM_WORLD, PetscOptionsClearValue(nullptr, "-time_snes_mf_operator"));
+    PetscBool set = PETSC_TRUE;
+    PetscCallAbort(PETSC_COMM_WORLD, PetscOptionsHasName(nullptr, nullptr, "-time_snes_mf_operator", &set));
+    EXPECT_FALSE(set);
     EXPECT_NEAR(jfnk.last.l2_error.value(), picard.last.l2_error.value(), 1e-8);
+    // The Picard iteration takes more nonlinear iterations, so the option did reach the solver.
+    EXPECT_GT(picard.nonlinear_iterations, jfnk.nonlinear_iterations);
     EXPECT_NEAR(jfnk.last.mass.value(), jfnk.first.mass.value(), 1e-10 * std::abs(jfnk.first.mass.value()));
 }

@@ -2,9 +2,13 @@
 //
 //     advect config.yaml [--output DIR] [PETSc options]
 //     mpiexec -n 4 advect config.yaml
+//     advect --check config.yaml [--output DIR]
 //
 // Writes config.yaml, run.h5 (a DecLib CheckpointFile) and, in 2D and 3D,
 // run.xdmf into the run directory (output.directory in the config, or DIR).
+// With --check it only reads and validates the config and prints it with
+// every default filled in (exit status 1 and the error if it is invalid);
+// the Python workflow tools use it to check that their schema matches.
 #include <cstdio>
 #include <cstring>
 #include <exception>
@@ -19,11 +23,14 @@ int main(int argc, char** argv)
 {
     // Take our own arguments out of argv so that PETSc sees only its options.
     std::string config_path, output;
+    bool check = false;
     int kept = 1;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--output") && i + 1 < argc) output = argv[++i];
+        else if (!std::strcmp(argv[i], "--check")) check = true;
         else if (!std::strcmp(argv[i], "--help")) {
-            std::printf("usage: advect config.yaml [--output DIR] [PETSc options]\n");
+            std::printf("usage: advect config.yaml [--output DIR] [PETSc options]\n"
+                        "       advect --check config.yaml [--output DIR]\n");
             return 0;
         } else if (config_path.empty() && argv[i][0] != '-') config_path = argv[i];
         else argv[kept++] = argv[i];
@@ -33,6 +40,18 @@ int main(int argc, char** argv)
     if (config_path.empty()) {
         std::fprintf(stderr, "usage: advect config.yaml [--output DIR] [PETSc options]\n");
         return 2;
+    }
+    if (check) {
+        // Reading a config needs neither MPI nor PETSc.
+        try {
+            auto config = advectiondec::load_config(config_path);
+            if (!output.empty()) config.output.directory = output;
+            std::fputs(advectiondec::to_yaml(config).c_str(), stdout);
+            return 0;
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "advect: %s\n", e.what());
+            return 1;
+        }
     }
     if (PetscInitialize(&argc, &argv, nullptr, nullptr)) return 1;
     int status = 0;

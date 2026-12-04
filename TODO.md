@@ -114,33 +114,46 @@ Still to do:
 
 ## Milestone 3: Configs, sweeps and the run workflow
 
-- **YAML config schema in Python.** The C++ reader
-  (`include/advectiondec/config.hpp`) defines the keys today and rejects
-  unknown ones. Still to do: the same schema in `advectiondec_tools`
-  (dataclasses or pydantic, with clear errors) so configs are validated
-  before a run, plus implicit solver options (today the `-time_` PETSc
-  options on the command line) and run metadata (seed, MPI ranks). Mesh periodicity becomes a key when
-  non-periodic grids are supported.
-- **Sweep generator.** `advect sweep sweep.yaml -o runs/` expands a base
-  config plus a `sweep:` block into one config per combination. Supports
-  Cartesian products and zipped lists over any dotted key (e.g.
-  `discretization.reconstruction`, `initial_condition.profile`,
-  `time.method`, `mesh.cells`, `velocity.representation`,
-  `form.orientation`). Generated names are deterministic and readable.
-- **Batch runner** (Python). `advect-runs run runs/` launches the `advect`
-  executable for every config, serially or
-  with a process pool, optionally each under `mpiexec -n N`; skips runs
-  whose outputs are complete (a closed `run.h5` with the final time);
-  collects a summary of final errors and diagnostics across the sweep into
-  `summary.h5` (one dataset per diagnostic, one entry per run, plus the
-  swept parameters as string and number datasets), read back as a table.
-- **Diagnostics** are done in C++ (errors in L1, L2, L∞; mass of n-forms;
-  energy norm; min, max, undershoot and overshoot of scalars and densities).
-  The summary table above collects their final values.
+Done (see `python/advectiondec_tools/` and the README's "Sweeps and batch runs"):
 
-Done when: a sweep YAML over reconstruction × initial condition × time
-method generates configs, the batch runner executes them, and the summary
-table is written.
+- **Config schema in Python** (`config.py`): dataclasses mirroring the C++
+  reader, with the same defaults, checks and dotted-key error messages
+  (field and profile parameters, time method names, the skew-form
+  conditions). `advect --check` prints the C++ reader's resolved config;
+  the tests compare the two readers on every example config, every run of
+  the example sweep and a list of invalid configs, so they cannot drift
+  silently. New `run:` section in both: `ranks` (what the batch runner
+  launches a run on) and `petsc_options` (set by `run()` for the run unless
+  the command line set them, then cleared). There is no seed: nothing in
+  the solver is random.
+- **Sweep generator** (`sweep.py`, `advect-runs sweep`): a base config
+  (path or inline), `set` overrides, Cartesian products over any dotted
+  key, `zip` groups, labelled options for mapping values, and `exclude`
+  rules. Run names are `<key>-<label>` joined by `__`; every run is
+  validated before anything is written; rewriting an unchanged sweep leaves
+  its inputs (and finished runs) alone. The manifest `sweep.yaml` records
+  the swept options of each run.
+- **Batch runner** (`runner.py`, `advect-runs run`): sweep directories, run
+  directories or config files; a thread pool of `advect` processes, each
+  under `mpiexec -n <ranks>` when it needs more than one rank, logged to
+  `<run>/advect.log`; extra PETSc options after `--`; failures reported
+  without stopping the rest. A run is complete when its `run.h5` carries
+  the `complete` attribute (written last by `RunWriter::finish`, with
+  `steps`, `ranks`, `wall_time`, `nonlinear_iterations` and
+  `linear_iterations`) and its `config.yaml` is the same config.
+- **Summary** (`summary.py`, `advect-runs summary`): `summary.h5` in the
+  sweep directory, one entry per run in each dataset: name, status, the
+  run's attributes, the swept options under `params/`, and the first and
+  last diagnostics rows under `initial/` and `final/`; written with h5py
+  (it holds no meshes or forms), read back as a `Summary` with `table()`
+  and `to_pandas()`.
+- **Example:** `configs/sweeps/translate_1d.yaml`, reconstruction ×
+  initial condition × time method (33 runs, about 8 s with 4 jobs); the
+  test suite generates, runs and summarizes it, and checks the expected
+  ordering of errors and that upwind stays monotone.
+
+Later, if needed: a scheduler backend (Slurm job arrays) for the runner,
+and per-run time limits from the config.
 
 ## Milestone 4: Convergence testing and plotting
 

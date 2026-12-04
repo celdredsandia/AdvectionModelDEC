@@ -14,7 +14,11 @@
  *   - the group `/diagnostics` with one dataset per DiagnosticsRow column
  *     (`step`, `time`, `dt`, `l1_error`, `l2_error`, `linf_error`,
  *     `l2_norm`, `mass`, `min`, `max`, `undershoot`, `overshoot`), each of
- *     shape (rows, 1), with NaN where a value is unknown;
+ *     shape (rows, 1), with NaN where a value is unknown, and, once the run
+ *     has finished, the attributes `complete` (1), `steps`, `ranks`,
+ *     `wall_time` (seconds from the start of the run to its last step),
+ *     `nonlinear_iterations` and `linear_iterations` (of the implicit
+ *     stage solves; 0 for explicit methods);
  * - `run.xdmf` (2D and 3D): an XDMF description of `run.h5` for ParaView
  *   and VisIt, showing 0-forms and n-forms.
  *
@@ -30,6 +34,7 @@
 
 #include "advectiondec/diagnostics.hpp"
 #include "advectiondec/problem.hpp"
+#include "advectiondec/solver.hpp"
 
 namespace advectiondec {
 
@@ -51,8 +56,12 @@ public:
     /// @brief Append @p u (and @p exact, if given) at time @p t; and the velocity at @p t if it is time-dependent.
     void snapshot(Real t, const declib::Form& u, const declib::Form* exact);
 
-    /// @brief Write `run.xdmf` and close `run.h5`.
-    void finish();
+    /// @brief Mark the run complete, write `run.xdmf` and close `run.h5`.
+    ///
+    /// The attributes of `/diagnostics` `steps`, `ranks` (MPI ranks), `wall_time`,
+    /// `nonlinear_iterations`, `linear_iterations` (from @p result) and, last, `complete` (1) are
+    /// written here, so a file without `complete` is from a run that did not finish.
+    void finish(const RunResult& result);
 
 private:
     const Problem& problem_;
