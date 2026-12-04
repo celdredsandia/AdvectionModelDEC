@@ -30,6 +30,8 @@ for what the project does and `TODO.md` for the plan and what remains.
 | `tests/` | GoogleTest suite; `CMakeLists.txt` also runs every `configs/examples/*.yaml` through `advect` |
 | `python/` | Workflow package `advectiondec_tools` (`pyproject.toml`), with its pytest suite |
 | `configs/examples/` | Example run configs, each run as a CTest test |
+| `configs/sweeps/` | Example sweep files, generated and run by the pytest suite |
+| `configs/convergence/` | Convergence studies (every reconstruction, degree, orientation, dimension) |
 | `.github/workflows/ci.yml` | CI: PETSc cache, DecLib install, build, CTest, pytest |
 
 ## Build and test
@@ -72,9 +74,12 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure        # C++ on 1 and 2 ranks + example runs
 pip install -e "python[test]"
 export PYTHONPATH=/path/to/DecLib/python   # declib.post, which advectiondec_tools uses
-ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also reads the example runs
+ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests
 ```
 
+- `ADVECTIONDEC_ADVECT` lets the pytest suite compare the schema with
+  `advect --check` and run the example sweep; `ADVECTIONDEC_EXAMPLE_RUNS`
+  lets it read the example runs `ctest` wrote. Without them those tests skip.
 - Run one C++ test: `./build/tests/advectiondec_tests --gtest_filter='Solver.*'`.
   Convergence tests print their rates (`rate ...` lines).
 - Set `OMP_NUM_THREADS=1` when running several MPI ranks on a small machine.
@@ -101,10 +106,14 @@ ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also
 - **Missing operator features belong in DecLib.** If the solver needs a new
   operator, scheme or fix in DecLib, raise or make it there, not with a
   local workaround here.
-- **Configs.** The Python side defines the YAML schema and validates
-  configs before a run. The C++ reader (yaml-cpp) mirrors it and rejects
-  unknown keys, so the two cannot drift silently. A change to the schema
-  updates both sides and the example configs together.
+- **Configs.** The Python side (`advectiondec_tools/config.py`) defines
+  the YAML schema and validates configs before a run. The C++ reader
+  (`src/config.cpp`, yaml-cpp) mirrors it and rejects unknown keys. A change
+  to the schema (a key, a default, a check, a field or profile parameter,
+  a time method) updates both sides, `to_yaml`/`to_dict`, and the example
+  configs together; `python/tests/test_config.py` compares the two readers
+  through `advect --check` and fails if they resolve or reject a config
+  differently. Add a config that exercises a new key to its lists.
 - **Outputs.** One directory per run: the resolved config (YAML) and
   `run.h5`, a DecLib `CheckpointFile` holding the mesh, the forms (as time
   series) and the diagnostics (`/diagnostics`). Write fields only through
@@ -117,6 +126,14 @@ ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also
   field plots. What is specific to this project (the `/diagnostics` group,
   sweep summaries, convergence tables, diagnostics plots) lives here. A
   generic post-processing feature that is missing belongs in DecLib.
+- **Convergence and plots.** Studies are sweeps with a `convergence` block
+  (`advectiondec_tools/convergence.py`); errors come from the C++
+  diagnostics, or from `declib.post` (`restrict`, `difference`, `norms`)
+  against the finest level where the exact solution is unknown. Plots in
+  `plots.py` compose `declib.post`'s field plots and draw our diagnostics,
+  sweeps and studies; series take the fixed palette `plots.SERIES` in
+  order. Observed orders are checked by `python/tests/test_convergence.py`;
+  a change that lowers one is a regression, not a tolerance to loosen.
 - **Diagnostics.** Errors against exact solutions (L1, L2, L∞), mass and
   energy, and for scalars (0-forms) and densities (n-forms) the min, max,
   undershoot and overshoot. They are computed in C++ and written to the

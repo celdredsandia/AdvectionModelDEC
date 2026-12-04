@@ -1,0 +1,147 @@
+reconstruction-upwind__degree-0__orientation-straight  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         16x16  6.250e-02   5.015e-01      -
+         32x32  3.125e-02   3.254e-01   0.62
+         64x64  1.562e-02   1.876e-01   0.79
+       128x128  7.812e-03   1.010e-01   0.89
+reconstruction-upwind__degree-0__orientation-twisted  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         16x16  6.250e-02   5.015e-01      -
+         32x32  3.125e-02   3.254e-01   0.62
+         64x64  1.562e-02   1.876e-01   0.79
+       128x128  7.812e-03   1.010e-01   0.89
+reconstruction-upwind__degree-1__orientation-straight  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         16x16  6.250e-02   7.047e-01      -
+         32x32  3.125e-02   4.595e-01   0.62
+         64x64  1.562e-02   2.652e-01   0.79
+       128x128  7.812e-03   1.429e-01   0.89
+reconstruction-upwind__degree-1__orientation-twisted  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         16x16  6.250e-02   7.047e-01      -
+         32x32  3.125e-02   4.595e-01   0.62
+         64x64  1.562e-02   2.652e-01   0.79
+       128x128  7.812e-03   1.429e-01   0.89
+reconstruction-upwind__degree-2__orientation-straight  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         16x16  6.250e-02   4.951e-01      -
+         32x32  3.125e-02   3.244e-01   0.61
+         64x64  1.562e-02   1.875e-01   0.79
+       128x128  7.812e-03   1.010e-01   0.89
+reconstruction-upwind__degree-2__orientation-twisted  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         16x16  6.250e-02   4.951e-01      -
+         32x32  3.125e-02   3.244e-01   0.61
+         64x64  1.562e-02   1.875e-01   0.79
+       128x128  7.812e-03   1.010e-01   0.89
+reconstruction-centered__degree-0__orientation-straight  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.143e-01      -
+         32x32  3.125e-02   2.857e-02   2.00
+         64x64  1.562e-02   7.139e-03   2.00
+       128x128  7.812e-03   1.784e-03   2.00
+reconstruction-centered__degree-0__orientation-twisted  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.143e-01      -
+         32x32  3.125e-02   2.857e-02   2.00
+         64x64  1.562e-02   7.139e-03   2.00
+       128x128  7.812e-03   1.784e-03   2.00
+reconstruction-centered__degree-1__orientation-straight  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.606e-01      -
+         32x32  3.125e-02   4.034e-02   1.99
+         64x64  1.562e-02   1.009e-02   2.00
+       128x128  7.812e-03   2.523e-03   2.00
+reconstruction-centered__degree-1__orientation-twisted  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.606e-01      -
+         32x32  3.125e-02   4.034e-02   1.99
+         64x64  1.562e-02   1.009e-02   2.00
+       128x128  7.812e-03   2.523e-03   2.00
+reconstruction-centered__degree-2__orientation-straight  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.128e-01      -
+         32x32  3.125e-02   2.848e-02   1.99
+         64x64  1.562e-02   7.134e-03   2.00
+       128x128  7.812e-03   1.784e-03   2.00
+reconstruction-centered__degree-2__orientation-twisted  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.128e-01      -
+         32x32  3.125e-02   2.848e-02   1.99
+         64x64  1.562e-02   7.134e-03   2.00
+       128x128  7.812e-03   1.784e-03   2.00
+reconstruction-weno3__degree-0__orientation-straight  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   6.374e-02      -
+         32x32  3.125e-02   8.328e-03   2.94
+         64x64  1.562e-02   1.071e-03   2.96
+       128x128  7.812e-03   1.344e-04   2.99
+reconstruction-weno3__degree-0__orientation-twisted  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   6.374e-02      -
+         32x32  3.125e-02   8.328e-03   2.94
+         64x64  1.562e-02   1.071e-03   2.96
+       128x128  7.812e-03   1.344e-04   2.99
+reconstruction-weno3__degree-1__orientation-straight  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   9.741e-02      -
+         32x32  3.125e-02   2.038e-02   2.26
+         64x64  1.562e-02   3.061e-03   2.73
+       128x128  7.812e-03   3.991e-04   2.94
+reconstruction-weno3__degree-1__orientation-twisted  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   9.741e-02      -
+         32x32  3.125e-02   2.038e-02   2.26
+         64x64  1.562e-02   3.061e-03   2.73
+       128x128  7.812e-03   3.991e-04   2.94
+reconstruction-weno3__degree-2__orientation-straight  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   6.844e-02      -
+         32x32  3.125e-02   1.439e-02   2.25
+         64x64  1.562e-02   2.164e-03   2.73
+       128x128  7.812e-03   2.822e-04   2.94
+reconstruction-weno3__degree-2__orientation-twisted  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   6.844e-02      -
+         32x32  3.125e-02   1.439e-02   2.25
+         64x64  1.562e-02   2.164e-03   2.73
+       128x128  7.812e-03   2.822e-04   2.94
+reconstruction-weno5__degree-0__orientation-straight  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   3.620e-03      -
+         32x32  3.125e-02   1.410e-04   4.68
+         64x64  1.562e-02   7.076e-06   4.32
+       128x128  7.812e-03   3.944e-07   4.16
+reconstruction-weno5__degree-0__orientation-twisted  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   3.620e-03      -
+         32x32  3.125e-02   1.410e-04   4.68
+         64x64  1.562e-02   7.076e-06   4.32
+       128x128  7.812e-03   3.944e-07   4.16
+reconstruction-weno5__degree-1__orientation-straight  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   5.501e-03      -
+         32x32  3.125e-02   2.136e-04   4.69
+         64x64  1.562e-02   1.024e-05   4.38
+       128x128  7.812e-03   5.616e-07   4.19
+reconstruction-weno5__degree-1__orientation-twisted  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   5.501e-03      -
+         32x32  3.125e-02   2.136e-04   4.69
+         64x64  1.562e-02   1.024e-05   4.38
+       128x128  7.812e-03   5.616e-07   4.19
+reconstruction-weno5__degree-2__orientation-straight  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   3.865e-03      -
+         32x32  3.125e-02   1.508e-04   4.68
+         64x64  1.562e-02   7.237e-06   4.38
+       128x128  7.812e-03   3.971e-07   4.19
+reconstruction-weno5__degree-2__orientation-twisted  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   3.865e-03      -
+         32x32  3.125e-02   1.508e-04   4.68
+         64x64  1.562e-02   7.237e-06   4.38
+       128x128  7.812e-03   3.971e-07   4.19
+plot: c2/convergence_l1.png
+plot: c2/convergence_l2.png
+plot: c2/convergence_linf.png

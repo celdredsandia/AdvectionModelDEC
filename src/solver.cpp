@@ -1,7 +1,10 @@
 #include "advectiondec/solver.hpp"
 
 #include <cmath>
+#include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "advectiondec/output.hpp"
 #include "advectiondec/problem.hpp"
@@ -9,8 +12,39 @@
 
 namespace advectiondec {
 
+namespace {
+
+/// Sets the config's PETSc options that are not already set (the command line wins) and clears them again.
+class ScopedPetscOptions {
+public:
+    explicit ScopedPetscOptions(const std::map<std::string, std::string>& options)
+    {
+        for (const auto& [key, value] : options) {
+            const std::string name = "-" + key;
+            PetscBool set = PETSC_FALSE;
+            PetscCallAbort(PETSC_COMM_SELF, PetscOptionsHasName(nullptr, nullptr, name.c_str(), &set));
+            if (set) continue;
+            PetscCallAbort(PETSC_COMM_SELF, PetscOptionsSetValue(nullptr, name.c_str(), value.c_str()));
+            names_.push_back(name);
+        }
+    }
+    ~ScopedPetscOptions()
+    {
+        for (const auto& name : names_) PetscOptionsClearValue(nullptr, name.c_str());
+    }
+    ScopedPetscOptions(const ScopedPetscOptions&) = delete;
+    ScopedPetscOptions& operator=(const ScopedPetscOptions&) = delete;
+
+private:
+    std::vector<std::string> names_;
+};
+
+} // namespace
+
 RunResult run(const Config& config, MPI_Comm comm, bool write_output)
 {
+    const ScopedPetscOptions options(config.run.petsc_options);
+    const double start = MPI_Wtime();
     const Problem problem = make_problem(config, comm);
     const auto& tc = config.time;
     const Real T = tc.final_time;
@@ -52,7 +86,15 @@ RunResult run(const Config& config, MPI_Comm comm, bool write_output)
         }
         if (last || (oc.snapshots_every > 0 && n % oc.snapshots_every == 0)) write_snapshot(t);
     }
-    if (out) out->finish();
+    if (const auto* dirk = dynamic_cast<const DiagonallyImplicitRK*>(stepper.get())) {
+        result.nonlinear_iterations = dirk->nonlinear_iterations();
+        result.linear_iterations = dirk->linear_iterations();
+    }
+    MPI_Barrier(comm); // every rank has finished stepping
+    Real wall_time = MPI_Wtime() - start;
+    MPI_Bcast(&wall_time, 1, MPIU_REAL, 0, comm);
+    result.wall_time = wall_time;
+    if (out) out->finish(result);
     return result;
 }
 

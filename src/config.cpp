@@ -123,6 +123,13 @@ void validate(Config& c)
         fail("time.method", e.what());
     }
 
+    if (c.run.ranks < 1) fail("run.ranks", "must be at least 1");
+    for (const auto& [k, v] : c.run.petsc_options)
+        if (k.empty() || k.find_first_of(" \t-") == 0 || k.find_first_of(" \t") != std::string::npos)
+            fail("run.petsc_options", "invalid option name '" + k + "'");
+        else if (v.find_first_of("\"\\\n") != std::string::npos)
+            fail("run.petsc_options." + k, "values may not contain quotes, backslashes or newlines");
+
     if (c.output.diagnostics_every < 1) fail("output.diagnostics_every", "must be at least 1");
     if (c.output.snapshots_every < 0) fail("output.snapshots_every", "must not be negative");
 
@@ -155,7 +162,7 @@ Config parse_config(const std::string& yaml)
     }
     if (!root || root.IsNull()) throw ConfigError("config is empty");
     check_keys(root, "config",
-               {"name", "mesh", "form", "velocity", "initial_condition", "discretization", "time", "output"});
+               {"name", "mesh", "form", "velocity", "initial_condition", "discretization", "time", "output", "run"});
     Config c;
     read(root, "name", "config", c.name);
 
@@ -208,6 +215,19 @@ Config parse_config(const std::string& yaml)
         read(o, "snapshots_every", "output", c.output.snapshots_every);
         read(o, "write_exact", "output", c.output.write_exact);
     }
+    if (const auto r = root["run"]) {
+        check_keys(r, "run", {"ranks", "petsc_options"});
+        read(r, "ranks", "run", c.run.ranks);
+        if (const auto po = r["petsc_options"]) {
+            if (!po.IsMap()) fail("run.petsc_options", "expected a mapping");
+            for (const auto& kv : po) {
+                std::string key = kv.first.as<std::string>();
+                if (!key.empty() && key[0] == '-') key.erase(0, 1);
+                if (!kv.second.IsScalar()) fail("run.petsc_options." + key, "expected a single value");
+                c.run.petsc_options[key] = kv.second.Scalar();
+            }
+        }
+    }
     validate(c);
     return c;
 }
@@ -255,6 +275,12 @@ std::string to_yaml(const Config& c)
     s << "output:\n  directory: \"" << c.output.directory << "\"\n  diagnostics_every: " << c.output.diagnostics_every
       << "\n  snapshots_every: " << c.output.snapshots_every
       << "\n  write_exact: " << (c.output.write_exact ? "true" : "false") << "\n";
+    s << "run:\n  ranks: " << c.run.ranks << "\n  petsc_options:";
+    if (c.run.petsc_options.empty()) s << " {}\n";
+    else {
+        s << "\n";
+        for (const auto& [k, v] : c.run.petsc_options) s << "    " << k << ": \"" << v << "\"\n";
+    }
     return s.str();
 }
 

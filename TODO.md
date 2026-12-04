@@ -114,78 +114,90 @@ Still to do:
 
 ## Milestone 3: Configs, sweeps and the run workflow
 
-- **YAML config schema in Python.** The C++ reader
-  (`include/advectiondec/config.hpp`) defines the keys today and rejects
-  unknown ones. Still to do: the same schema in `advectiondec_tools`
-  (dataclasses or pydantic, with clear errors) so configs are validated
-  before a run, plus implicit solver options (today the `-time_` PETSc
-  options on the command line) and run metadata (seed, MPI ranks). Mesh periodicity becomes a key when
-  non-periodic grids are supported.
-- **Sweep generator.** `advect sweep sweep.yaml -o runs/` expands a base
-  config plus a `sweep:` block into one config per combination. Supports
-  Cartesian products and zipped lists over any dotted key (e.g.
-  `discretization.reconstruction`, `initial_condition.profile`,
-  `time.method`, `mesh.cells`, `velocity.representation`,
-  `form.orientation`). Generated names are deterministic and readable.
-- **Batch runner** (Python). `advect-runs run runs/` launches the `advect`
-  executable for every config, serially or
-  with a process pool, optionally each under `mpiexec -n N`; skips runs
-  whose outputs are complete (a closed `run.h5` with the final time);
-  collects a summary of final errors and diagnostics across the sweep into
-  `summary.h5` (one dataset per diagnostic, one entry per run, plus the
-  swept parameters as string and number datasets), read back as a table.
-- **Diagnostics** are done in C++ (errors in L1, L2, L∞; mass of n-forms;
-  energy norm; min, max, undershoot and overshoot of scalars and densities).
-  The summary table above collects their final values.
+Done (see `python/advectiondec_tools/` and the README's "Sweeps and batch runs"):
 
-Done when: a sweep YAML over reconstruction × initial condition × time
-method generates configs, the batch runner executes them, and the summary
-table is written.
+- **Config schema in Python** (`config.py`): dataclasses mirroring the C++
+  reader, with the same defaults, checks and dotted-key error messages
+  (field and profile parameters, time method names, the skew-form
+  conditions). `advect --check` prints the C++ reader's resolved config;
+  the tests compare the two readers on every example config, every run of
+  the example sweep and a list of invalid configs, so they cannot drift
+  silently. New `run:` section in both: `ranks` (what the batch runner
+  launches a run on) and `petsc_options` (set by `run()` for the run unless
+  the command line set them, then cleared). There is no seed: nothing in
+  the solver is random.
+- **Sweep generator** (`sweep.py`, `advect-runs sweep`): a base config
+  (path or inline), `set` overrides, Cartesian products over any dotted
+  key, `zip` groups, labelled options for mapping values, and `exclude`
+  rules. Run names are `<key>-<label>` joined by `__`; every run is
+  validated before anything is written; rewriting an unchanged sweep leaves
+  its inputs (and finished runs) alone. The manifest `sweep.yaml` records
+  the swept options of each run.
+- **Batch runner** (`runner.py`, `advect-runs run`): sweep directories, run
+  directories or config files; a thread pool of `advect` processes, each
+  under `mpiexec -n <ranks>` when it needs more than one rank, logged to
+  `<run>/advect.log`; extra PETSc options after `--`; failures reported
+  without stopping the rest. A run is complete when its `run.h5` carries
+  the `complete` attribute (written last by `RunWriter::finish`, with
+  `steps`, `ranks`, `wall_time`, `nonlinear_iterations` and
+  `linear_iterations`) and its `config.yaml` is the same config.
+- **Summary** (`summary.py`, `advect-runs summary`): `summary.h5` in the
+  sweep directory, one entry per run in each dataset: name, status, the
+  run's attributes, the swept options under `params/`, and the first and
+  last diagnostics rows under `initial/` and `final/`; written with h5py
+  (it holds no meshes or forms), read back as a `Summary` with `table()`
+  and `to_pandas()`.
+- **Example:** `configs/sweeps/translate_1d.yaml`, reconstruction ×
+  initial condition × time method (33 runs, about 8 s with 4 jobs); the
+  test suite generates, runs and summarizes it, and checks the expected
+  ordering of errors and that upwind stays monotone.
+
+Later, if needed: a scheduler backend (Slurm job arrays) for the runner,
+and per-run time limits from the config.
 
 ## Milestone 4: Convergence testing and plotting
 
-- **Convergence studies** (Python). A `convergence:` block (or
-  `advect-runs converge`)
-  runs a base config on a sequence of grids at fixed CFL (or fixed dt, for
-  spatial-only studies, or fixed grid for temporal studies), and computes
-  observed orders between successive levels in every norm. Each level is
-  an ordinary run directory; the study writes `convergence.h5` (cells, dt,
-  errors in every norm and the observed orders, one entry per level, and
-  the paths of the level runs) and a log–log plot with reference slopes.
-  Errors come from the C++ diagnostics of each level. Where the exact
-  solution is unknown at the final time, the error is taken against the
-  finest level with DecLib's `declib.post`: `post.restrict(fine,
-  coarse.mesh)` (exact for primal-hosted cochains), `post.difference` and
-  `post.norms`, on the forms `Run.form()` loads. Convergence studies can
-  themselves be swept (e.g. one study per reconstruction).
-- **Solution plotting: use DecLib's `declib.post`, not our own.** It reads
-  `run.h5` (h5py and NumPy only) and has every plot this milestone
-  planned: `plot_1d` (cell densities or nodal curves), `plot_scalar_2d` /
-  `plot_vector_2d` (`pcolormesh`, contours, `quiver`, streamlines of the
-  proxy from `post.proxy`, the NumPy `ProxyReconstruction`),
-  `plot_scalar_3d` / `plot_vector_3d` (pyvista slices, iso-surfaces,
-  glyphs, off-screen screenshots) and `animate` (GIF/MP4). Done already:
-  `Run.plot()` and `Run.animate()` pick the plot by dimension and degree,
-  with the 1-form reading of degree-1 forms in 2D (the flux reading for the
-  flux velocity). Still to do: solution-against-exact overlays (1D) and
-  side-by-side panels (2D) composed from those functions, and a
-  `advect-runs plot` command. Anything generic that is missing goes into
-  `declib.post`, not here.
-- **Diagnostics plotting** (ours: the `/diagnostics` group is specific to
-  this project). Time series of error, mass and energy drift, and min/max
-  with undershoot/overshoot bands; sweep comparison plots (e.g. overshoot
-  vs reconstruction for each initial condition). `post.time_series` covers
-  norms of saved snapshots; the diagnostics rows are denser.
-- **Regression tests.** GoogleTest cases for the operators and steppers,
-  and pytest cases that run small grids through `advect` and check observed
-  orders against expected ones (with tolerances). CI on GitHub Actions
-  builds DecLib from its `petsc-cache` tarball, then this project, and runs
-  both suites.
+Done (see `python/advectiondec_tools/convergence.py`, `plots.py` and the
+README's "Convergence studies and plots"):
 
-Done when: convergence plots show design order for every reconstruction
-(with the WENO5 caveats in DecLib's TODO) for 0- through n-forms of both
-orientations in 1D, 2D and 3D, and the plotting commands produce figures
-for each dimension.
+- **Convergence studies** (`advect-runs converge`): a sweep file with a
+  `convergence` block (levels of `cells`, optional fixed `dt`, or one grid
+  with several `dt` for a temporal study). Each level is an ordinary run;
+  the levels are the last axis of the sweep, so studies can be swept. Errors
+  in L1, L2 and L∞ come from the C++ diagnostics, or, where the exact
+  solution is unknown at the final time, from `declib.post` against the
+  finest level (`restrict`, `difference`, `norms`; primal-hosted forms;
+  the L1 norm was added to `declib.post` for this, DecLib#29).
+  `convergence.h5` holds each study's cells, h, dt, errors, orders, labels
+  and level runs; `expected` orders (per swept label) with a tolerance give
+  a pass/fail per study and the command's exit status.
+- **Studies for every reconstruction, degree and orientation** in
+  `configs/convergence/rates_{1d,2d,3d}.yaml` (constant diagonal velocity,
+  SSPRK(10,4) at fixed CFL): all 72 studies reach upwind 1, centered 2,
+  WENO3 3 and WENO5 4 within 0.25 between the two finest levels (128 cells
+  in 1D and 2D, 64 in 3D). Plots and tables in `docs/convergence/`. WENO5
+  is held to 4 by the time stepping at fixed CFL; its fifth order in space
+  is DecLib's business (its TODO).
+- **Plots** (`advect-runs plot`): `plot_solution` (solution and exact
+  solution overlaid in 1D; solution, exact and difference panels in 2D;
+  pyvista screenshots of solution and difference in 3D), all drawn with
+  `declib.post`'s field plots; `plot_diagnostics` (errors, energy and mass
+  drift, min/max with undershoot and overshoot bands); `plot_sweep` (a
+  summary column against a swept option); `plot_convergence` (log–log, one
+  line per study, panels by a second option, line style by a third,
+  reference slopes); animations through `Run.animate`.
+- **Regression tests** (`python/tests/test_convergence.py`, with
+  `ADVECTIONDEC_ADVECT`): observed orders for every reconstruction, degree
+  and orientation in 1D, 1-forms in 2D, a 2-form in 3D, and errors against
+  the finest level for the deformation field; CI runs them.
+
+Found along the way:
+
+- The CFL number is |X| dt / h with the Euclidean speed and the smallest
+  h, so a diagonal velocity's per-axis Courant numbers add up to
+  cfl · sqrt(dim): explicit WENO needs cfl about 0.4 / sqrt(dim) (0.4 in
+  1D at C = 6 blows up in 2D). A CFL number based on sum_i |X_i| / h_i
+  would make one value work in every dimension.
 
 ## Milestone 5: Bundle-valued forms
 

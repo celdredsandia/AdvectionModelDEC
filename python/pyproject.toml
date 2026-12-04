@@ -5,14 +5,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "advectiondec-tools"
 version = "0.1.0"
-description = "Workflow tools for AdvectionModelDEC: run outputs, and later configs, sweeps and convergence studies; reads and plots through DecLib's declib.post"
+description = "Workflow tools for AdvectionModelDEC: config schema, sweeps, the batch runner, run summaries; reads and plots runs through DecLib's declib.post"
 requires-python = ">=3.10"
 dependencies = ["numpy", "h5py", "pyyaml"]
 
-# DecLib's declib.post is not on PyPI: put DecLib's python/ directory on PYTHONPATH.
+# Reading meshes and forms (Run.mesh, Run.form, Run.plot, ...) needs DecLib's declib.post:
+# pip install DecLib's python/ directory (pip install "<DecLib>/python[plot]") or put it on PYTHONPATH.
+# Configs, sweeps, runs and summaries work without it.
 [project.optional-dependencies]
 plot = ["matplotlib", "pillow", "pyvista"]
 test = ["pytest", "matplotlib"]
+
+[project.scripts]
+advect-runs = "advectiondec_tools.cli:main"
 
 [tool.setuptools]
 packages = ["advectiondec_tools"]

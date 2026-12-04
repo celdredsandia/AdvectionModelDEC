@@ -88,6 +88,17 @@ struct OutputConfig {
     bool write_exact = true;          ///< Also write the exact solution in snapshots, when it is known.
 };
 
+/// @brief How a run is launched; recorded with the run.
+struct RunOptions {
+    /// MPI ranks the batch runner (`advect-runs run`) launches the run on. The `advect` executable
+    /// itself runs on however many ranks it is started with.
+    int ranks = 1;
+    /// PETSc options for this run, without the leading `-` (for example `time_snes_mf_operator: "0"`
+    /// or `time_ksp_type: gmres`). run() sets each one that the command line did not set, and clears
+    /// it again when the run ends; values are kept as written.
+    std::map<std::string, std::string> petsc_options;
+};
+
 /// @brief A complete run configuration.
 struct Config {
     std::string name = "run"; ///< Run name.
@@ -98,6 +109,7 @@ struct Config {
     DiscretizationConfig discretization;
     TimeConfig time;
     OutputConfig output;
+    RunOptions run;
 };
 
 /// @brief Read and validate a config from a YAML file.

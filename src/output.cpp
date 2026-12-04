@@ -71,8 +71,23 @@ void RunWriter::snapshot(Real t, const declib::Form& u, const declib::Form* exac
     if (!problem_.velocity->steady()) file_->save(problem_.velocity_form(t), "velocity", t);
 }
 
-void RunWriter::finish()
+void RunWriter::finish(const RunResult& result)
 {
+    // Marks the run as finished: the batch runner skips runs whose file has it. Attributes are
+    // written collectively, so every value is the same on every rank.
+    PetscViewer h5 = file_->viewer();
+    int ranks = 1;
+    MPI_Comm_size(comm_, &ranks);
+    const PetscInt complete = 1, steps = result.steps, nranks = ranks;
+    const PetscInt nonlinear = result.nonlinear_iterations, linear = result.linear_iterations;
+    const Real wall_time = result.wall_time;
+    const char* g = "/diagnostics";
+    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5, g, "steps", PETSC_INT, &steps));
+    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5, g, "ranks", PETSC_INT, &nranks));
+    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5, g, "wall_time", PETSC_REAL, &wall_time));
+    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5, g, "nonlinear_iterations", PETSC_INT, &nonlinear));
+    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5, g, "linear_iterations", PETSC_INT, &linear));
+    ADV_PETSC(PetscViewerHDF5WriteAttribute(h5, g, "complete", PETSC_INT, &complete));
     if (problem_.dim >= 2) file_->write_xdmf((std::filesystem::path(dir_) / "run.xdmf").string());
     file_->close();
 }

@@ -21,10 +21,20 @@ import numpy as np
 
 try:
     from declib import post
-except ImportError as e:  # pragma: no cover - environment problem, not a code path
-    raise ImportError(
-        "advectiondec_tools needs DecLib's declib.post: put DecLib's python/ directory on PYTHONPATH"
-    ) from e
+except ImportError as _err:  # configs, sweeps and runs work without it; meshes, forms and plots do not
+    _post_error: ImportError | None = _err
+    post = None
+else:
+    _post_error = None
+
+
+def _post():
+    if post is None:
+        raise ImportError(
+            "reading meshes and forms needs DecLib's declib.post: pip install DecLib's python/ directory "
+            "or put it on PYTHONPATH"
+        ) from _post_error
+    return post
 
 
 def read_config(run_dir: str | Path) -> dict[str, Any]:
@@ -45,6 +55,25 @@ def read_diagnostics(run_dir: str | Path) -> dict[str, np.ndarray]:
 
     with h5py.File(Path(run_dir) / "run.h5", "r") as f:
         return {name: np.asarray(d)[:, 0] for name, d in f["diagnostics"].items()}
+
+
+def read_run_info(run_dir: str | Path) -> dict[str, Any]:
+    """What a finished run records about itself: the attributes of ``/diagnostics``.
+
+    ``complete`` (True once the run has finished), and then ``steps``,
+    ``ranks``, ``wall_time`` (seconds), ``nonlinear_iterations`` and
+    ``linear_iterations`` (of the implicit stage solves). A run that did not
+    finish, or a file that cannot be opened, gives ``{"complete": False}``.
+    """
+    import h5py
+
+    try:
+        with h5py.File(Path(run_dir) / "run.h5", "r") as f:
+            attrs = {k: np.asarray(v).reshape(-1)[0].item() for k, v in f["diagnostics"].attrs.items()}
+    except (OSError, KeyError, IndexError):
+        return {"complete": False}
+    attrs["complete"] = bool(attrs.get("complete", 0))
+    return attrs
 
 
 @dataclass
@@ -78,17 +107,27 @@ class Run:
         return read_diagnostics(self.path)
 
     @property
+    def info(self) -> dict[str, Any]:
+        """What the run records about itself (:func:`read_run_info`)."""
+        return read_run_info(self.path)
+
+    @property
+    def complete(self) -> bool:
+        """Whether the run finished (its ``run.h5`` is marked complete)."""
+        return self.info["complete"]
+
+    @property
     def mesh(self) -> post.MeshData:
         """The mesh (:func:`declib.post.load_mesh`)."""
-        return post.load_mesh(self.h5_path, "mesh")
+        return _post().load_mesh(self.h5_path, "mesh")
 
     def forms(self) -> list[str]:
         """Names of the saved forms: ``solution``, ``velocity`` and, if written, ``exact``."""
-        return sorted(post.list_forms(self.h5_path))
+        return sorted(_post().list_forms(self.h5_path))
 
     def times(self, name: str = "solution") -> np.ndarray:
         """Times of the snapshots of ``name``; empty for a form saved once (a steady velocity)."""
-        return post.list_forms(self.h5_path)[name]["times"]
+        return _post().list_forms(self.h5_path)[name]["times"]
 
     def form(self, name: str = "solution", step: int | slice | None = -1, *, time: float | None = None) -> post.FormData:
         """Snapshots of ``name`` as a :class:`declib.post.FormData` (:func:`declib.post.load_form`).
@@ -99,7 +138,7 @@ class Run:
         indices need not match those of ``solution``; ``time`` matches them.
         A steady velocity is saved once: pass ``step=None``.
         """
-        return post.load_form(self.h5_path, name, None if time is not None else step, time=time)
+        return _post().load_form(self.h5_path, name, None if time is not None else step, time=time)
 
     def plot(self, name: str = "solution", step: int = -1, **kwargs):
         """Plot snapshot ``step`` of ``name`` with the :mod:`declib.post` plot for its dimension and degree.
@@ -111,13 +150,13 @@ class Run:
         flux velocity, drawn as the flux vector; pass ``kind`` to override.
         """
         data = self.form(name, step if self.times(name).size else None)
-        return post.default_plot(data)(data, -1, **self._plot_kwargs(name, data.dim, data.degree, kwargs))
+        return _post().default_plot(data)(data, -1, **self._plot_kwargs(name, data.dim, data.degree, kwargs))
 
     def animate(self, name: str = "solution", output: str | Path | None = None, **kwargs):
         """Animate the snapshots of ``name`` (:func:`declib.post.animate`), with the defaults of :meth:`plot`."""
-        info = post.list_forms(self.h5_path)[name]
+        info = _post().list_forms(self.h5_path)[name]
         kwargs = self._plot_kwargs(name, self.mesh.dim, info["degree"], kwargs)
-        return post.animate(self.h5_path, name, output, **kwargs)
+        return _post().animate(self.h5_path, name, output, **kwargs)
 
     @staticmethod
     def _plot_kwargs(name: str, dim: int, degree: int, kwargs: dict) -> dict:
