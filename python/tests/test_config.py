@@ -84,6 +84,27 @@ INVALID = [
     "mesh: {dim: 1, cells: [8]}\nrun: {petsc_options: {a: [1, 2]}}",
     "mesh: {dim: 1, cells: [8]}\nrun: {petsc_options: {--a: 1}}",
     "form: {degree: 0}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: vector}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial, rank: 10}",
+    "mesh: {dim: 2, cells: [8, 8]}\nform: {bundle: tangent, rank: 3}",
+    "mesh: {dim: 1, cells: [8]}\nform: {rank: 2}",
+    "mesh: {dim: 2, cells: [8, 8]}\nform: {bundle: tangent, fiber_orientation: twisted}",
+    "mesh: {dim: 2, cells: [8, 8]}\nform: {bundle: tangent}\nvelocity: {field: solid_body}",
+    "mesh: {dim: 2, cells: [8, 8]}\nform: {bundle: cotangent}\n"
+    "discretization: {reconstruction: centered, lie_form: skew}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial, rank: 2}\ninitial_condition: {fiber: [{}]}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial, rank: 2}\ninitial_condition: {fiber: {profile: sine}}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial, rank: 2}\n"
+    "initial_condition: {fiber: [{}, {profile: gaussian, params: {wavenumbers: 2}}]}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial, rank: 2}\n"
+    "initial_condition: {fiber: [{}, {components: [1, 2]}]}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial, rank: 2}\ninitial_condition: {fiber: [{}, {seed: 1}]}",
+    "mesh: {dim: 1, cells: [8]}\nform: {bundle: trivial, rank: 2}\n"
+    "initial_condition: {profile: ramp, fiber: [{profile: sine}, {profile: sine}]}",
+    "mesh: {dim: 2, cells: [8, 8]}\nvelocity: {field: vortex, params: {inner_radius: 0.3, outer_radius: 0.2}}",
+    "mesh: {dim: 2, cells: [8, 8]}\nvelocity: {field: vortex, params: {outer_radius: 0.6}}",
+    "mesh: {dim: 3, cells: 8}\nvelocity: {field: vortex, params: {axis: [0, 0, 0]}}",
 ]
 
 
@@ -129,6 +150,14 @@ def configs_to_compare():
         ("box", {"mesh": {"dim": 2, "cells": [8, 10], "origin": [-1, 0.5]}, "form": {"degree": 1},
                  "initial_condition": {"profile": "box", "params": {"half_widths": [0.1, 0.2]},
                                        "components": [1, -2]}}),
+        ("trivial_bundle", {"mesh": {"dim": 2, "cells": 8}, "form": {"degree": 1, "bundle": "trivial", "rank": 3},
+                            "initial_condition": {"profile": "sine", "params": {"wavenumbers": [1, 2]},
+                                                  "fiber": [{}, {"components": [0, 1]},
+                                                            {"profile": "gaussian", "params": {"width": 0.2}}]}}),
+        ("tangent_vortex", {"mesh": {"dim": 3, "cells": 8}, "form": {"degree": 2, "bundle": "tangent"},
+                            "velocity": {"field": "vortex", "params": {"axis": [1, 0, 0], "inner_radius": 0.1}}}),
+        ("twisted_covectors", {"mesh": {"dim": 2, "cells": 8},
+                               "form": {"bundle": "cotangent", "fiber_orientation": "twisted"}}),
         ("compressible_div_free", {"mesh": {"dim": 1, "cells": [8]}, "velocity": {"field": "compressible",
                                                                                   "params": {"epsilon": 0}},
                                    "discretization": {"reconstruction": "centered", "lie_form": "skew"}}),

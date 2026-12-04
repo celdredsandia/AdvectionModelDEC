@@ -52,12 +52,21 @@ void RunWriter::diagnostics(const DiagnosticsRow& row)
     ADV_PETSC(PetscViewerHDF5PushGroup(h5, "/diagnostics"));
     ADV_PETSC(PetscViewerHDF5PushTimestepping(h5));
     ADV_PETSC(PetscViewerHDF5SetTimestep(h5, rows_));
-    for (std::size_t c = 0; c < names.size(); ++c) {
-        if (rank_ == 0) ADV_PETSC(VecSetValue(cell_, 0, values[c], INSERT_VALUES));
+    auto write = [&](const std::string& name, Real value) {
+        if (rank_ == 0) ADV_PETSC(VecSetValue(cell_, 0, value, INSERT_VALUES));
         ADV_PETSC(VecAssemblyBegin(cell_));
         ADV_PETSC(VecAssemblyEnd(cell_));
-        ADV_PETSC(PetscObjectSetName(reinterpret_cast<PetscObject>(cell_), names[c].c_str()));
+        ADV_PETSC(PetscObjectSetName(reinterpret_cast<PetscObject>(cell_), name.c_str()));
         ADV_PETSC(VecView(cell_, h5));
+    };
+    for (std::size_t c = 0; c < names.size(); ++c) write(names[c], values[c]);
+    if (problem_.rank > 1) {
+        const std::pair<const char*, const std::vector<Real>*> fiber[] = {
+            {"l1_error", &row.fiber_l1_error}, {"l2_error", &row.fiber_l2_error}, {"linf_error", &row.fiber_linf_error}};
+        for (const auto& [name, vals] : fiber)
+            for (int c = 0; c < problem_.rank; ++c)
+                write(std::string(name) + "_fiber" + std::to_string(c),
+                      vals->empty() ? nan : (*vals)[static_cast<std::size_t>(c)]);
     }
     ADV_PETSC(PetscViewerHDF5PopTimestepping(h5));
     ADV_PETSC(PetscViewerHDF5PopGroup(h5));

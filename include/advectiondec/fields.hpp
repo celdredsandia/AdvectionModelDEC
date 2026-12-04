@@ -65,6 +65,14 @@ public:
  * - `solid_body` (2D, 3D): `omega` [\f$2\pi\f$], `center` [c], `axis` (3D) [0, 0, 1].
  *   Rotation at angular velocity \f$\omega\f$ about the centre (and axis).
  *   Not periodic: keep the solution inside the inscribed ball.
+ * - `vortex` (2D, 3D): `omega` [\f$2\pi\f$], `center` [c], `axis` (3D) [0, 0, 1],
+ *   `inner_radius` [0.2 L], `outer_radius` [0.45 L] (L the shortest side; at most L/2).
+ *   Rotation about the centre (and axis) at the angular velocity
+ *   \f$\omega S(r)\f$, with r the distance to the centre and S a smooth
+ *   (\f$C^\infty\f$) step from 1 inside the inner radius to 0 outside the
+ *   outer one: rigid (affine) inside, compactly supported, so periodic and
+ *   smooth everywhere. Points keep their distance to the centre, so the flow
+ *   map is a rotation by a local angle.
  * - `deformation` (2D, 3D): `period` [1]. The divergence-free swirling flows
  *   of LeVeque, scaled to the box, modulated by \f$\cos(\pi t / T)\f$; the
  *   flow returns to the identity at multiples of T.
@@ -104,16 +112,43 @@ public:
  * @throws ConfigError for an unknown profile or unknown parameters.
  */
 [[nodiscard]] std::unique_ptr<Profile> make_profile(const std::string& name, const Params& params, int dim,
-                                                    std::span<const Real> lengths, std::span<const Real> origin);
+                                                    std::span<const Real> lengths, std::span<const Real> origin,
+                                                    const std::string& where = "initial_condition");
 
 /// @brief The increasing index sets of size @p k in \f$\{0, \dots, n-1\}\f$, in lexicographic order.
 [[nodiscard]] std::vector<std::vector<int>> index_sets(int n, int k);
 
-/// @brief The initial k-form \f$f(x) \sum_I c_I dx^I\f$ and its exact evolution.
+/// @brief How the flow acts on fiber values.
+enum class FiberTransform {
+    Identity,  ///< Scalar and trivial bundles: each component is advected on its own.
+    Tangent,   ///< Vectors are pushed forward: \f$v \mapsto D\phi_t\, v\f$.
+    Cotangent, ///< Covectors are pushed forward: \f$\omega \mapsto \omega \circ D\psi_t\f$.
+};
+
+/**
+ * @brief The initial k-form and its exact evolution, scalar or bundle-valued.
+ *
+ * Fiber component c is \f$f_c(x) \sum_I c_{c,I}\, dx^I\f$. The exact
+ * solution pulls each component back by \f$\psi_t\f$ as a scalar form, then
+ * applies the fiber transform at \f$x\f$: the identity for scalar and
+ * trivial bundles, \f$J^{-1}\f$ for the tangent bundle and \f$J^T\f$ for the
+ * cotangent bundle, with \f$J = D\psi_t(x)\f$ (times \f$\operatorname{sign}\det J\f$
+ * for twisted fibers). Values are ordered as in declib::FormFunction:
+ * basis k-form I, fiber component c at index \f$I r + c\f$.
+ */
 class InitialCondition {
 public:
-    /// @brief The form with profile @p profile and coefficients @p components (one per index set).
+    /// @brief One fiber component: a profile and its coefficients.
+    struct Part {
+        std::shared_ptr<Profile> profile; ///< Scalar profile \f$f_c\f$.
+        std::vector<Real> components;     ///< Coefficients, one per index set; empty means all 1.
+    };
+
+    /// @brief A scalar form with profile @p profile and coefficients @p components (one per index set).
     InitialCondition(std::unique_ptr<Profile> profile, std::vector<Real> components, int dim, int degree);
+
+    /// @brief A form with one fiber component per entry of @p parts.
+    InitialCondition(std::vector<Part> parts, FiberTransform transform, bool twisted_fiber, int dim, int degree);
 
     /// @brief The components of \f$\alpha_0\f$ in the basis \f$dx^I\f$.
     [[nodiscard]] declib::FormFunction initial() const;
@@ -121,20 +156,31 @@ public:
     /// @brief The components of the exact \f$\alpha(t)\f$, or nothing if the flow map of @p X is not known at @p t.
     [[nodiscard]] std::optional<declib::FormFunction> exact(const VelocityField& X, Real t) const;
 
-    /// @brief The scalar profile.
-    [[nodiscard]] const Profile& profile() const noexcept { return *profile_; }
+    /// @brief The scalar profile of the first fiber component.
+    [[nodiscard]] const Profile& profile() const noexcept { return *parts_.front().profile; }
+
+    /// @brief Number of fiber components.
+    [[nodiscard]] int rank() const noexcept { return static_cast<int>(parts_.size()); }
 
 private:
-    std::shared_ptr<Profile> profile_;
-    std::vector<Real> components_;
+    std::vector<Part> parts_;
+    FiberTransform transform_ = FiberTransform::Identity;
+    bool twisted_fiber_ = false;
     int dim_;
     int degree_;
 };
 
-/// @brief Build an initial condition from its config.
+/// @brief Build a scalar initial condition from its config (its `fiber` entries are ignored).
 /// @throws ConfigError for an unknown profile, unknown parameters or a wrong number of components.
 [[nodiscard]] std::unique_ptr<InitialCondition> make_initial_condition(const InitialConditionConfig& config, int dim,
                                                                        int degree, std::span<const Real> lengths,
+                                                                       std::span<const Real> origin);
+
+/// @brief Build the initial condition of a form of type @p form (scalar or bundle-valued) from its config.
+/// @throws ConfigError for an unknown profile, unknown parameters or a wrong number of components.
+[[nodiscard]] std::unique_ptr<InitialCondition> make_initial_condition(const InitialConditionConfig& config,
+                                                                       const FormConfig& form, int dim,
+                                                                       std::span<const Real> lengths,
                                                                        std::span<const Real> origin);
 
 } // namespace advectiondec

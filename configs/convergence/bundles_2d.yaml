@@ -1,0 +1,27 @@
+# Bundle-valued forms in 2D at the orders of their scalar components (compare rates_2d.yaml):
+# a translation, so the velocity-gradient term of the tangent and cotangent bundles vanishes
+# and every bundle is advected componentwise. The two fiber components start as different
+# sine waves.
+#
+#   advect-runs converge configs/convergence/bundles_2d.yaml -o runs/bundles_2d -j 4 --advect build/advect
+name: bundles_2d
+base:
+  mesh: {dim: 2}
+  form: {rank: 2}
+  velocity: {field: constant, representation: flux}
+  initial_condition:
+    profile: sine
+    fiber:
+      - {params: {wavenumbers: [1, 1]}}
+      - {params: {wavenumbers: [1, -1], offset: 0.5}}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.5}
+  output: {diagnostics_every: 1000}
+sweep:
+  form.bundle: [trivial, tangent, cotangent]
+  discretization.reconstruction: [upwind, centered, weno3, weno5]
+  form.degree: [0, 1, 2]
+convergence:
+  cells: [16, 32, 64, 128]
+  expected:
+    discretization.reconstruction: {upwind: 1, centered: 2, weno3: 3, weno5: 4}
+  tolerance: 0.25

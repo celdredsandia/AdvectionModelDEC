@@ -1,0 +1,15 @@
+# A vector-valued 0-form (a vector field) carried by a smooth vortex: the
+# vectors turn with the flow (L_X Y = [X, Y]). The two fiber components
+# start as different Gaussians.
+name: vortex_vectors_2d
+mesh: {dim: 2, cells: [32, 32]}
+form: {degree: 0, orientation: straight, bundle: tangent}
+velocity: {field: vortex, representation: flux, params: {inner_radius: 0.1, outer_radius: 0.45}}
+initial_condition:
+  profile: gaussian
+  fiber:
+    - {params: {center: [0.5, 0.7], width: 0.1}}
+    - {params: {center: [0.55, 0.7], width: 0.08}, components: [-0.5]}
+discretization: {reconstruction: weno5}
+time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+output: {directory: runs/vortex_vectors_2d, diagnostics_every: 5}

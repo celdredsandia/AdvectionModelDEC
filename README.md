@@ -14,13 +14,16 @@ directories `advect` writes.
 
 ## Status
 
-- **Forms:** scalar k-forms of every degree 0 ≤ k ≤ n, straight or twisted,
+- **Forms:** k-forms of every degree 0 ≤ k ≤ n, straight or twisted,
   with either orientation hosted on the primal grid (`straight_on_primal`
-  or `twisted_on_primal`), on uniform periodic `DMStag` grids.
+  or `twisted_on_primal`), on uniform periodic `DMStag` grids; scalar, or
+  valued in a trivial, tangent or cotangent bundle (see "Bundle-valued
+  forms" below).
 - **Velocity:** a twisted (n−1)-form (the flux i_X vol) or a straight
   vector-valued 0-form (the components X^b), built with DecLib's
   `FormSpace::from_vector_field`. Analytic fields: `constant`,
-  `solid_body` (2D, 3D), `deformation` (LeVeque's reversing swirl, 2D, 3D;
+  `solid_body` (2D, 3D), `vortex` (a smooth, compactly supported rotation,
+  periodic; 2D, 3D), `deformation` (LeVeque's reversing swirl, 2D, 3D;
   time-dependent) and `compressible` (a periodic flow along one axis with
   non-zero divergence).
 - **Lie derivative:** DecLib's `declib::LieDerivative` (Cartan's formula
@@ -30,8 +33,8 @@ directories `advect` writes.
 - **Initial conditions:** α₀ = f(x) Σ c_I dx^I with profiles `sine`,
   `gaussian`, `cosine_bell` and `box`.
 - **Exact solutions:** α(t) = ψ_t^* α₀ with ψ_t the inverse flow map, for
-  every degree, wherever the flow map is known (always for `constant` and
-  `solid_body`; at multiples of the period for `deformation` and
+  every degree, wherever the flow map is known (always for `constant`,
+  `solid_body` and `vortex`; at multiples of the period for `deformation` and
   `compressible`).
 - **Time stepping:** our own Runge–Kutta methods. Explicit, in Shu–Osher
   form: `forward_euler`, `ssprk<s>2` (s ≥ 2), `ssprk33`, `ssprk<m²>3`
@@ -87,7 +90,54 @@ two finest levels: 128 cells in 1D and 2D, 64 in 3D): upwind 0.89 to 0.95,
 centered 2.00, WENO3 2.86 to 2.99, WENO5 4.0 to 4.5 (fourth-order time
 stepping). Plots and tables: [`docs/convergence/`](docs/convergence/).
 
-[`TODO.md`](TODO.md) lists what remains: bundle-valued forms.
+[`TODO.md`](TODO.md) records the milestones and what remains.
+
+### Bundle-valued forms
+
+`form.bundle` makes the advected form vector-valued, in DecLib's global
+Cartesian frame:
+
+- `trivial` (with `form.rank: r`): r components, each advected like a
+  scalar form;
+- `tangent`: vector-valued forms, L_X T = (L_X T^a) − (∂_b X^a) T^b
+  (so a vector field Y moves by L_X Y = [X, Y]);
+- `cotangent` (`fiber_orientation: straight` or `twisted`): covector-valued
+  forms, L_X ω = (L_X ω_a) + (∂_a X^b) ω_b.
+
+```yaml
+form: {degree: 1, bundle: tangent}       # rank = dim, filled in
+velocity: {field: vortex}
+initial_condition:
+  profile: gaussian                      # shared by the entries below
+  fiber:                                 # optional: one entry per fiber component
+    - {params: {center: [0.5, 0.7], width: 0.1}, components: [1, 0]}
+    - {params: {center: [0.55, 0.7], width: 0.08}}
+```
+
+The exact solution pulls each component back and maps the fiber with
+J⁻¹ (vectors) or Jᵀ (covectors), J the Jacobian of the inverse flow map.
+Diagnostics add per-component errors (`l2_error_fiber0`, ...) to the fiber
+norms, and `plot_solution` draws one row of panels per component. The
+tangent and cotangent term uses the velocity gradient at cell centers,
+which is exact for affine velocities and second order otherwise, and needs
+a periodic, smooth velocity (`solid_body` is rejected for them).
+
+Observed L2 orders (SSPRK(10,4) at fixed CFL, between the two finest
+levels; tables and plots in [`docs/convergence/`](docs/convergence/)):
+
+- [`bundles_2d.yaml`](configs/convergence/bundles_2d.yaml), constant
+  velocity, rank-2 trivial, tangent and cotangent 0-, 1- and 2-forms up to
+  128²: every bundle measures exactly the orders of its scalar components
+  (upwind 0.89, centered 2.00, WENO3 2.93 to 2.99, WENO5 4.25 to 4.28).
+- [`bundles_vortex_2d.yaml`](configs/convergence/bundles_vortex_2d.yaml),
+  the non-affine part of a vortex, up to 256²: tangent and cotangent forms
+  track the trivial bundle (no fiber term) at every level, with errors 2
+  to 5 times larger (their solutions also differ, being stretched by the
+  flow). Centered 1.97 to 2.00, WENO5 2.03 to
+  2.24 (capped at 2 by the velocity interpolation and the fiber term),
+  WENO3 1.72 to 2.53 and upwind 0.73 to 0.80, both still approaching their
+  orders, as the trivial bundle is (WENO3 1.87 to 2.61, upwind 0.78 to
+  0.84).
 
 ## Building
 

@@ -76,6 +76,11 @@ def plot_solution(run: Run | str | Path, time: float | None = None, *, fig=None,
     solution at that time, only the solution is drawn. ``kwargs`` go to the
     :mod:`declib.post` plot. Returns the matplotlib figure (1D, 2D) or the
     pyvista plotter (3D).
+
+    A bundle-valued form gets one row of panels per fiber component (in 1D,
+    one axes per component), each with its own colour scale. 0-forms and
+    n-forms show the component as a scalar; other degrees as a vector
+    field, as for scalar forms.
     """
     post = _post()
     run = run if isinstance(run, Run) else Run(run)
@@ -89,57 +94,81 @@ def plot_solution(run: Run | str | Path, time: float | None = None, *, fig=None,
             exact = run.form("exact", time=t)
     kw = run._plot_kwargs("solution", u.dim, u.degree, kwargs)
     title = f"{run.config['name']}, t = {t:g}"
+    r = u.bundle_rank
+    rows = [None] if r == 1 else list(range(r))
+
+    def comp_kw(c):
+        return {} if c is None else {"component": c}
+
+    def row_label(c, label):
+        return label if c is None else f"{label}, component {c}"
 
     if u.dim == 1:
         plt = _plt()
-        fig = fig or plt.figure(figsize=(7, 3.6), layout="constrained")
-        ax = fig.add_subplot()
-        post.plot_1d(u, -1, ax=ax, color=SERIES[0], linewidth=2, label="solution", **kw)
-        if exact is not None:
-            post.plot_1d(exact, -1, ax=ax, color=MUTED, linewidth=1.5, linestyle="--", label="exact", **kw)
-            ax.legend(frameon=False, labelcolor=TEXT)
-        ax.set_title("")  # declib.post's own title, replaced by ours
-        ax.set_title(title, color=TEXT, loc="left")
-        _style(ax)
+        fig = fig or plt.figure(figsize=(7, 3.6 if r == 1 else 2.6 * r), layout="constrained")
+        axes = fig.subplots(len(rows), 1, sharex=True, squeeze=False)[:, 0]
+        for ax, c in zip(axes, rows):
+            post.plot_1d(u, -1, ax=ax, color=SERIES[0], linewidth=2, label="solution", **comp_kw(c), **kw)
+            if exact is not None:
+                post.plot_1d(exact, -1, ax=ax, color=MUTED, linewidth=1.5, linestyle="--", label="exact",
+                             **comp_kw(c), **kw)
+                ax.legend(frameon=False, labelcolor=TEXT)
+            ax.set_title("")  # declib.post's own title, replaced by ours
+            ax.set_title(title if c is None else f"component {c}", color=TEXT, loc="left")
+            _style(ax)
+        if r > 1:
+            fig.suptitle(title, color=TEXT, x=0.01, ha="left")
         return fig
+
+    def plot_for(d):
+        if r == 1:
+            return post.default_plot(d)
+        vector = 0 < d.degree < d.dim
+        if d.dim == 2:
+            return post.plot_vector_2d if vector else post.plot_scalar_2d
+        return post.plot_vector_3d if vector else post.plot_scalar_3d
 
     if u.dim == 2:
         plt = _plt()
-        plot = post.default_plot(u)
+        plot = plot_for(u)
         panels = [(u, "solution")] + ([(exact, "exact"), (post.difference(u, exact), "solution − exact")]
                                       if exact is not None else [])
-        fig = fig or plt.figure(figsize=(4.2 * len(panels), 3.8), layout="constrained")
-        axes = fig.subplots(1, len(panels), squeeze=False)[0]
+        fig = fig or plt.figure(figsize=(4.2 * len(panels), 3.8 * len(rows)), layout="constrained")
+        axes = fig.subplots(len(rows), len(panels), squeeze=False)
         scalar = plot is post.plot_scalar_2d
-        if scalar and exact is not None and "vmin" not in kw:
-            values = np.concatenate([np.ravel(post.density(d).array()) for d, _ in panels[:2]])
-            kw = {**kw, "vmin": float(values.min()), "vmax": float(values.max())}
-        for ax, (d, label) in zip(axes, panels):
-            extra = dict(kw)
-            if label.startswith("solution −"):
-                extra.pop("vmin", None), extra.pop("vmax", None)
-                if scalar:
-                    m = float(np.max(np.abs(post.density(d).array()))) or 1.0
-                    extra.update(vmin=-m, vmax=m, cmap="RdBu_r")
-            plot(d, -1, ax=ax, **extra)
-            ax.set_title("")
-            ax.set_title(label, color=TEXT, loc="left")
-            ax.set_aspect("equal")
+        for row, c in zip(axes, rows):
+            rkw = {**kw, **comp_kw(c)}
+            if scalar and exact is not None and "vmin" not in kw:
+                values = np.concatenate([np.ravel(post.density(d).array(component=c)) for d, _ in panels[:2]])
+                rkw.update(vmin=float(values.min()), vmax=float(values.max()))
+            for ax, (d, label) in zip(row, panels):
+                extra = dict(rkw)
+                if label.startswith("solution −"):
+                    extra.pop("vmin", None), extra.pop("vmax", None)
+                    if scalar:
+                        m = float(np.max(np.abs(post.density(d).array(component=c)))) or 1.0
+                        extra.update(vmin=-m, vmax=m, cmap="RdBu_r")
+                plot(d, -1, ax=ax, **extra)
+                ax.set_title("")
+                ax.set_title(row_label(c, label), color=TEXT, loc="left")
+                ax.set_aspect("equal")
         fig.suptitle(title, color=TEXT, x=0.01, ha="left")
         return fig
 
     import pyvista as pv
 
-    plot = post.default_plot(u)
+    plot = plot_for(u)
     panels = [(u, "solution")] + ([(post.difference(u, exact), "solution − exact")] if exact is not None else [])
-    plotter = pv.Plotter(shape=(1, len(panels)), off_screen=screenshot is not None, window_size=(600 * len(panels), 500))
-    for i, (d, label) in enumerate(panels):
-        plotter.subplot(0, i)
-        extra = dict(kw)
-        if label != "solution" and plot is post.plot_scalar_3d:
-            m = float(np.max(np.abs(post.density(d).array()))) or 1.0
-            extra.update(clim=(-m, m), cmap="RdBu_r")
-        plot(d, -1, plotter=plotter, **extra)  # declib.post titles each panel
+    plotter = pv.Plotter(shape=(len(rows), len(panels)), off_screen=screenshot is not None,
+                         window_size=(600 * len(panels), 500 * len(rows)))
+    for i, c in enumerate(rows):
+        for j, (d, label) in enumerate(panels):
+            plotter.subplot(i, j)
+            extra = {**kw, **comp_kw(c)}
+            if label != "solution" and plot is post.plot_scalar_3d:
+                m = float(np.max(np.abs(post.density(d).array(component=c)))) or 1.0
+                extra.update(clim=(-m, m), cmap="RdBu_r")
+            plot(d, -1, plotter=plotter, **extra)  # declib.post titles each panel
     if screenshot:
         plotter.screenshot(screenshot)
     return plotter
@@ -148,7 +177,8 @@ def plot_solution(run: Run | str | Path, time: float | None = None, *, fig=None,
 def plot_diagnostics(run: Run | str | Path, *, fig=None):
     """The diagnostics of ``run`` against time, in up to four panels.
 
-    Errors (L1, L2, L∞; log scale), the relative energy change
+    Errors (L1, L2, L∞, and the L2 error of each fiber component of a
+    bundle-valued form; log scale), the relative energy change
     ``‖α‖²/‖α₀‖² − 1``, the relative mass change (n-forms), and the minimum and
     maximum density with the reference bounds (dashed) and the undershoot
     and overshoot shaded (scalars and densities). Panels without data are
@@ -177,6 +207,13 @@ def plot_diagnostics(run: Run | str | Path, *, fig=None):
             for i, (n, label) in enumerate((("l1", "L1"), ("l2", "L2"), ("linf", "L∞"))):
                 if known(f"{n}_error"):
                     ax.semilogy(t, d[f"{n}_error"], color=_color(i), linewidth=2, label=label)
+            # Bundle-valued forms: the L2 error of each fiber component, thinner.
+            c = 0
+            while f"l2_error_fiber{c}" in d:
+                if known(f"l2_error_fiber{c}"):
+                    ax.semilogy(t, d[f"l2_error_fiber{c}"], color=_color(3 + c), linewidth=1.2,
+                                label=f"L2, component {c}")
+                c += 1
             ax.set_ylabel("error", color=TEXT)
             ax.legend(frameon=False, labelcolor=TEXT, ncols=3)
         elif p == "energy":

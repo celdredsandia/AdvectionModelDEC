@@ -7,7 +7,7 @@ Plan for AdvectionModelDEC: a solver for the advection equation
 for straight and twisted k-forms α (k = 0..n, n = 1, 2, 3), built on [DecLib++](https://github.com/celdredsandia/DecLib).
 The solver is a C++ package on DecLib's C++ API; the workflow around it
 (configs, sweeps, batch runs, convergence studies, plotting) is Python.
-`README.md` lists what works now; this file lists what remains. Scalar forms come first; bundle-valued forms are a later milestone.
+`README.md` lists what works now; this file lists what remains.
 Work is grouped into five milestones, in the order they
 are expected to happen. Each item says how to know it is done. Update this
 file in the same pull request that finishes, starts or discovers an item.
@@ -201,18 +201,39 @@ Found along the way:
 
 ## Milestone 5: Bundle-valued forms
 
-Deferred until scalar forms work end to end through Milestone 4.
+Done (see `form.bundle` in `include/advectiondec/config.hpp` and the
+README's "Bundle-valued forms"):
 
-- Form spaces with trivial, tangent and cotangent bundles; Lie derivative
-  applied componentwise (valid for trivial bundles; tangent and cotangent
-  bundles need the bracket/connection terms, which wait on DecLib's
-  connections and covariant derivative).
-- Initial conditions and exact solutions for bundle-valued forms.
-- Config schema, diagnostics (per-component errors, norms of the fiber)
-  and plotting (one component per panel) extended to bundles.
+- **Spaces and the Lie derivative:** `form.bundle` is `scalar`, `trivial`
+  (with `form.rank`), `tangent` or `cotangent` (with `fiber_orientation`),
+  in DecLib's global Cartesian frame. `declib::LieDerivative` acts
+  componentwise on trivial bundles and adds the velocity-gradient term
+  −(∂_b X^a) T^b or +(∂_a X^b) ω_b on tangent and cotangent fibers
+  (DecLib#31, with `VelocityGradient` and a per-component WENO scale).
+- **Initial conditions and exact solutions:** one profile for every fiber
+  component, or `initial_condition.fiber` with one entry per component;
+  the exact solution pulls each component back and applies the fiber map
+  (identity, J⁻¹ for vectors, Jᵀ for covectors).
+- **Velocity `vortex`:** a smooth, compactly supported rotation (rigid
+  inside an inner radius), periodic on the box, with its exact flow map.
+  `solid_body` is not periodic, and the jump of its gradient at the box
+  boundary makes tangent and cotangent advection unstable, so it is
+  rejected for them.
+- **Schema, diagnostics, output and plots:** both readers carry the new
+  keys (drift test); per-component L1, L2 and L∞ errors
+  (`*_error_fiber<c>` datasets, in summaries too) beside the fiber norms;
+  bounds per component for trivial bundles; one row of panels per fiber
+  component in `plot_solution` and per-component L2 errors in
+  `plot_diagnostics`.
+- **Convergence:** `configs/convergence/bundles_2d.yaml` (translation;
+  every bundle, reconstruction and degree) reaches the scalar orders of
+  `rates_2d.yaml`; `bundles_vortex_2d.yaml` shows second order for vectors
+  and covectors in the non-affine part of the vortex.
 
-Done when: bundle-valued forms with trivial bundles converge at the same
-orders as their scalar components.
+Left (in DecLib's TODO): the fiber term is second order (G at the cell
+center times the cochain value), which caps WENO at second order for
+tangent and cotangent fibers in non-affine flows, and it needs periodic
+grids.
 
 ## Dependencies on DecLib
 
