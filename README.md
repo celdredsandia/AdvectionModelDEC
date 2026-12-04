@@ -86,10 +86,14 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-The Python tools: `pip install -e "python[test]"` and
-`python -m pytest python/tests`; with
-`ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs` the tests also read the
-example runs that `ctest` wrote.
+The Python tools read and plot runs with DecLib's `declib.post` (h5py and
+NumPy only, no PETSc), which is not on PyPI: put DecLib's `python/`
+directory on `PYTHONPATH`. Then `pip install -e "python[test]"` (or
+`"python[plot]"` for matplotlib and pyvista) and
+`PYTHONPATH=DecLib/python python -m pytest python/tests`; with
+`ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs` the tests also read and plot
+the example runs that `ctest` wrote, and check the solver's diagnostics
+against `declib.post`'s norms.
 
 ## Running
 
@@ -118,14 +122,22 @@ parameters are documented in `include/advectiondec/fields.hpp`, the keys in
 `include/advectiondec/output.hpp`. Reading a run in Python:
 
 ```python
+from declib import post
 from advectiondec_tools import Run
 
 run = Run("runs/rotate_density_2d")
-d = run.diagnostics              # dict of arrays: time, l2_error, mass, overshoot, ...
-times = run.snapshot_times()     # times of the "solution" series
-alpha = run.snapshot(-1)         # last snapshot: cochain values per stratum, e.g. alpha["face_xy"]
-exact = run.snapshot(-1, "exact")
+d = run.diagnostics                   # dict of arrays: time, l2_error, mass, overshoot, ...
+times = run.times()                   # times of the "solution" snapshots
+alpha = run.form("solution", step=-1) # a declib.post.FormData; this dual 2-form is stored on vertices:
+                                      # alpha.values["vertex"], shape (1, Nx, Ny, 1)
+exact = run.form("exact", time=times[-1])
+err = post.norms(post.difference(alpha, exact))   # = d["l2_error"][-1]
+run.plot("solution")                  # declib.post's plot for the dimension and degree
+run.animate("solution", "rotate.gif")
 ```
+
+Everything else in `declib.post` (densities, vector proxies, restriction
+to coarser grids, mesh plots) works on `run.form(...)` and `run.h5_path`.
 
 and in C++, on any number of ranks:
 

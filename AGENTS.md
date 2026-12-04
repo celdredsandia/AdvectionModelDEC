@@ -71,6 +71,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build -j
 ctest --test-dir build --output-on-failure        # C++ on 1 and 2 ranks + example runs
 pip install -e "python[test]"
+export PYTHONPATH=/path/to/DecLib/python   # declib.post, which advectiondec_tools uses
 ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also reads the example runs
 ```
 
@@ -108,8 +109,14 @@ ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs python -m pytest python/tests  # also
   `run.h5`, a DecLib `CheckpointFile` holding the mesh, the forms (as time
   series) and the diagnostics (`/diagnostics`). Write fields only through
   `CheckpointFile`, not raw `PetscViewerHDF5` or CSV, so C++ can reload
-  them on any number of ranks; Python reads them with h5py through
-  `advectiondec_tools`. Summaries and convergence tables are HDF5 too.
+  them on any number of ranks. Summaries and convergence tables are HDF5
+  too.
+- **Post-processing and plotting come from DecLib's `declib.post`.**
+  `advectiondec_tools` loads forms and meshes with it and plots with its
+  `plot_*` and `animate`; do not write our own readers, norms, proxies or
+  field plots. What is specific to this project (the `/diagnostics` group,
+  sweep summaries, convergence tables, diagnostics plots) lives here. A
+  generic post-processing feature that is missing belongs in DecLib.
 - **Diagnostics.** Errors against exact solutions (L1, L2, L∞), mass and
   energy, and for scalars (0-forms) and densities (n-forms) the min, max,
   undershoot and overshoot. They are computed in C++ and written to the

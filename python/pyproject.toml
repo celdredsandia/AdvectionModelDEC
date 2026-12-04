@@ -5,12 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "advectiondec-tools"
 version = "0.1.0"
-description = "Workflow tools for AdvectionModelDEC: run outputs, and later configs, sweeps, convergence studies and plots"
+description = "Workflow tools for AdvectionModelDEC: run outputs, and later configs, sweeps and convergence studies; reads and plots through DecLib's declib.post"
 requires-python = ">=3.10"
 dependencies = ["numpy", "h5py", "pyyaml"]
 
+# DecLib's declib.post is not on PyPI: put DecLib's python/ directory on PYTHONPATH.
 [project.optional-dependencies]
-test = ["pytest"]
+plot = ["matplotlib", "pillow", "pyvista"]
+test = ["pytest", "matplotlib"]
 
 [tool.setuptools]
 packages = ["advectiondec_tools"]
