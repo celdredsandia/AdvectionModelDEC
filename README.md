@@ -58,7 +58,7 @@ centered 2.0 for every degree and orientation in 2D; WENO5 4.6 to 4.7 in 2D
 at CFL 0.2. Top-degree forms conserve mass to round-off in compressible and
 time-dependent flows. Every time method measures its design order in time
 on the advection problem, and the skew form with implicit midpoint keeps
-the energy constant to 2e-13 relative at CFL 2.
+the energy constant to below 1e-12 relative at CFL 2.
 
 [`TODO.md`](TODO.md) lists what remains: YAML sweeps and batch runs,
 convergence studies and plotting, and bundle-valued forms.

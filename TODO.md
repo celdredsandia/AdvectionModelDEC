@@ -79,18 +79,19 @@ Done (see `include/advectiondec/stepper.hpp`):
   coefficient.
 - **Diagonally implicit RK:** `implicit_midpoint`, `crank_nicolson`,
   `sdirk2` (Alexander, L-stable) and `sdirk3` (Crouzeix, A-stable). Stage
-  equations are solved with our own PETSc `SNES` (options prefix `time_`)
-  on DecLib's assembled Jacobians: one Krylov solve for linear schemes
+  equations are solved with one PETSc `SNES` (options prefix `time_`)
+  through `NonlinearOperator::attach()` (DecLib#22): the right-hand side is
+  wrapped as a `NonlinearOperator`, and each stage sets the attached
+  residual's coefficients, right-hand side and time. One Krylov solve for
+  linear schemes
   (centered, upwind, skew), with the matrix assembled once per step size
   when the velocity is steady; Jacobian-free Newton–Krylov preconditioned
   with the frozen-reconstruction Jacobian for WENO (Picard with
-  `-time_snes_mf_operator 0`). We don't use `NonlinearOperator::attach()`
-  because it fixes the right-hand side when attached and has no time
-  argument, and each stage needs a new right-hand side and a new time.
+  `-time_snes_mf_operator 0`).
 - **Energy-conserving split form:** `discretization.lie_form: skew` is
   ½(L − M⁻¹L†M) of the centered L_X (DecLib's `lie_derivative`, `mass`
   and `pairing_adjoint`), for steady, divergence-free fields. With implicit
-  midpoint at CFL 2 the energy is conserved to 2e-13 relative, for every
+  midpoint at CFL 2 the energy is conserved to below 1e-12 relative, for every
   degree, orientation and velocity representation. It is second order in
   space.
 - **CFL and dt:** `time.scale_cfl_by_ssp` (default true) multiplies the
