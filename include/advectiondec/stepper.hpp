@@ -108,9 +108,13 @@ private:
  * (or evaluates it, when \f$a_{ii} = 0\f$), sets \f$K_i = F(Y_i, t + c_i \Delta t)\f$,
  * and \f$u^{n+1} = u^n + \Delta t \sum_i b_i K_i\f$.
  *
- * The stage equations are solved with a PETSc `SNES` whose options carry
+ * The stage equations are solved with one PETSc `SNES` whose options carry
  * the prefix `time_` (e.g. `-time_snes_rtol`, `-time_ksp_type`,
- * `-time_pc_type`, `-time_snes_monitor`).
+ * `-time_pc_type`, `-time_snes_monitor`). The right-hand side is wrapped as
+ * a declib::NonlinearOperator and attached with
+ * declib::NonlinearOperator::attach(); each stage sets the residual's
+ * coefficients (1, \f$-\Delta t\, a_{ii}\f$), its right-hand side and the
+ * stage time.
  * - For a linear right-hand side the solve is a single Krylov solve
  *   (`SNESKSPONLY`) with the assembled matrix \f$I - \Delta t\, a_{ii} J\f$,
  *   to a relative tolerance of \f$10^{-12}\f$; for a linear, autonomous one

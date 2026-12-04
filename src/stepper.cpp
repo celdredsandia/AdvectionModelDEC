@@ -2,10 +2,10 @@
 
 #include <cmath>
 #include <limits>
-#include <optional>
 #include <stdexcept>
 
 #include <declib/forms/form_space.hpp>
+#include <declib/operators/nonlinear_operator.hpp>
 #include <petscsnes.h>
 #include <petscvec.h>
 
@@ -66,63 +66,31 @@ void ShuOsherRK::step(RightHandSide& F, declib::Form& u, Real t, Real dt)
 // ---------------------------------------------------------------------------
 // Diagonally implicit Runge–Kutta
 
-struct DiagonallyImplicitRK::Solver {
-    SNES snes = nullptr;
-    declib::SpacePtr space;
-    RightHandSide* F = nullptr;
-    Real t = 0;                      // stage time
-    Real h = 0;                      // dt * a_ii
-    std::optional<declib::Form> rhs; // right-hand side of the stage equation
-    Real assembled_h = -1;           // h of the matrix, when the Jacobian is constant
-    bool linear = false;
-
-    ~Solver()
-    {
-        if (snes) SNESDestroy(&snes);
-    }
-};
-
 namespace {
 
-using StageSolver = DiagonallyImplicitRK::Solver;
+// y = F(x, t) at the current stage time, as a DecLib NonlinearOperator, so that
+// NonlinearOperator::attach() can install the stage residual Y - h F(Y, t) - rhs.
+class StageOperator final : public declib::NonlinearOperator {
+public:
+    explicit StageOperator(declib::SpacePtr space) : space_(std::move(space)) {}
 
-// G(Y) = Y - h F(Y, t) - rhs.
-PetscErrorCode stage_residual(SNES, Vec x, Vec g, void* p)
-{
-    auto* s = static_cast<StageSolver*>(p);
-    PetscFunctionBeginUser;
-    try {
-        const declib::Form Y = declib::Form::view_of(s->space, x);
-        declib::Form G = declib::Form::view_of(s->space, g);
-        s->F->evaluate(Y, s->t, G);
-        G.scale(-s->h);
-        G.axpy(1, Y);
-        G.axpy(-1, *s->rhs);
-    } catch (const std::exception& e) {
-        SETERRQ(PETSC_COMM_SELF, PETSC_ERR_LIB, "%s", e.what());
+    void set(RightHandSide& F, Real t)
+    {
+        F_ = &F;
+        t_ = t;
     }
-    PetscFunctionReturn(PETSC_SUCCESS);
-}
 
-// DG(Y) = I - h DF(Y, t), assembled.
-PetscErrorCode stage_jacobian(SNES, Vec x, Mat A, Mat P, void* p)
-{
-    auto* s = static_cast<StageSolver*>(p);
-    PetscFunctionBeginUser;
-    try {
-        const declib::Form Y = declib::Form::view_of(s->space, x);
-        const declib::OpPtr J = declib::identity(s->space) - s->h * s->F->jacobian(Y, s->t);
-        Mat M = J->assemble(MATAIJKOKKOS);
-        PetscCall(MatHeaderReplace(P, &M));
-        if (A != P) {
-            PetscCall(MatAssemblyBegin(A, MAT_FINAL_ASSEMBLY));
-            PetscCall(MatAssemblyEnd(A, MAT_FINAL_ASSEMBLY));
-        }
-    } catch (const std::exception& e) {
-        SETERRQ(PETSC_COMM_SELF, PETSC_ERR_LIB, "%s", e.what());
-    }
-    PetscFunctionReturn(PETSC_SUCCESS);
-}
+    [[nodiscard]] const declib::SpacePtr& domain() const noexcept override { return space_; }
+    [[nodiscard]] const declib::SpacePtr& range() const noexcept override { return space_; }
+    void apply(const declib::Form& x, declib::Form& y) const override { F_->evaluate(x, t_, y); }
+    [[nodiscard]] declib::OpPtr jacobian(const declib::Form& x) const override { return F_->jacobian(x, t_); }
+    [[nodiscard]] std::string name() const override { return "StageOperator"; }
+
+private:
+    declib::SpacePtr space_;
+    RightHandSide* F_ = nullptr;
+    Real t_ = 0;
+};
 
 void check(PetscErrorCode ierr, const char* what)
 {
@@ -130,6 +98,18 @@ void check(PetscErrorCode ierr, const char* what)
 }
 
 } // namespace
+
+struct DiagonallyImplicitRK::Solver {
+    SNES snes = nullptr;
+    std::shared_ptr<StageOperator> op;
+    std::shared_ptr<declib::SnesResidual> residual;
+    Real assembled_h = -1; // h of the matrix, when the Jacobian is constant
+
+    ~Solver()
+    {
+        if (snes) SNESDestroy(&snes);
+    }
+};
 
 DiagonallyImplicitRK::DiagonallyImplicitRK(std::string name, int order, std::vector<std::vector<Real>> a,
                                            std::vector<Real> b, std::vector<Real> c)
@@ -148,15 +128,13 @@ DiagonallyImplicitRK::~DiagonallyImplicitRK() = default;
 
 void DiagonallyImplicitRK::solve(RightHandSide& F, declib::Form& Y, const declib::Form& rhs, Real t, Real h)
 {
-    if (!solver_ || solver_->space.get() != Y.space_ptr().get()) {
+    if (!solver_ || solver_->op->domain().get() != Y.space_ptr().get()) {
         solver_ = std::make_unique<Solver>();
         Solver& s = *solver_;
-        s.space = Y.space_ptr();
-        s.linear = F.linear();
         MPI_Comm comm = PetscObjectComm(reinterpret_cast<PetscObject>(Y.global_vec()));
         check(SNESCreate(comm, &s.snes), "SNESCreate");
         check(SNESSetOptionsPrefix(s.snes, "time_"), "SNESSetOptionsPrefix");
-        if (s.linear)
+        if (F.linear())
             check(SNESSetType(s.snes, SNESKSPONLY), "SNESSetType");
         else {
             // Jacobian-free Newton–Krylov, preconditioned with the assembled linearization,
@@ -175,27 +153,18 @@ void DiagonallyImplicitRK::solve(RightHandSide& F, declib::Form& Y, const declib
         int size = 1;
         MPI_Comm_size(comm, &size);
         check(PCSetType(pc, size == 1 ? PCILU : PCBJACOBI), "PCSetType");
-        Vec r;
-        check(VecDuplicate(Y.global_vec(), &r), "VecDuplicate");
-        check(SNESSetFunction(s.snes, r, stage_residual, &s), "SNESSetFunction");
-        check(VecDestroy(&r), "VecDestroy");
-        // An initial matrix with the right layout; stage_jacobian() replaces it.
-        s.F = &F;
-        s.t = t;
-        s.h = h;
-        Mat J = (declib::identity(s.space) - h * F.jacobian(Y, t))->assemble(MATAIJKOKKOS);
-        check(SNESSetJacobian(s.snes, J, J, stage_jacobian, &s), "SNESSetJacobian");
-        check(MatDestroy(&J), "MatDestroy");
+        s.op = std::make_shared<StageOperator>(Y.space_ptr());
+        s.op->set(F, t);
+        s.residual = s.op->attach(s.snes);
         check(SNESSetFromOptions(s.snes), "SNESSetFromOptions");
     }
     Solver& s = *solver_;
-    s.F = &F;
-    s.t = t;
-    s.h = h;
-    s.rhs.emplace(rhs.copy());
+    // The stage equation Y - h F(Y, t) = rhs.
+    s.op->set(F, t);
+    s.residual->set_coefficients(1, -h);
+    s.residual->set_rhs(rhs);
     // A constant Jacobian is assembled once per value of h.
-    const bool constant = F.linear() && F.autonomous();
-    if (constant && h != s.assembled_h) {
+    if (F.linear() && F.autonomous() && h != s.assembled_h) {
         check(SNESSetLagJacobian(s.snes, -2), "SNESSetLagJacobian");
         s.assembled_h = h;
     }
