@@ -172,7 +172,7 @@ TEST(Config, OpenBoundaries)
     EXPECT_FALSE(c.mesh.open());
     EXPECT_EQ(c.mesh.mapping, "straight_on_primal");
     EXPECT_EQ(c.inflow.data, "exact");
-    // An open grid hosts the form on the primal complex, whatever its orientation.
+    // An open grid hosts the form on the primal complex by default, whatever its orientation.
     c = parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nform: {orientation: twisted}");
     EXPECT_EQ(c.mesh.boundary, (std::vector<std::string>{"open", "open"}));
     EXPECT_TRUE(c.mesh.open());
@@ -186,14 +186,14 @@ TEST(Config, OpenBoundaries)
     EXPECT_THROW((void)parse_config("mesh: {dim: 1, cells: [8], boundary: closed}"), ConfigError);
     EXPECT_THROW((void)parse_config("mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {data: periodic}"),
                  ConfigError);
-    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: twisted_on_primal}"),
-                 ConfigError);
+    // Dual-hosted forms are closed by boundary fluxes.
+    EXPECT_NO_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: twisted_on_primal}"));
     EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\n"
                                     "discretization: {reconstruction: centered, lie_form: skew}"),
                  ConfigError);
-    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nform: {bundle: tangent}\n"
-                                    "velocity: {field: vortex}"),
-                 ConfigError);
+    // Tangent and cotangent bundles work on open grids, with solid_body too.
+    EXPECT_NO_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nform: {bundle: tangent}\n"
+                                       "velocity: {field: solid_body}"));
     EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nvelocity: {field: deformation}"),
                  ConfigError);
 }

@@ -137,10 +137,6 @@ void validate(Config& c)
         }
     }
 
-    if (m.open() && (c.form.orientation == "twisted") != (m.mapping == "twisted_on_primal"))
-        fail("mesh.mapping", "open boundaries need the form hosted on the primal complex: straight_on_primal for "
-                             "straight forms, twisted_on_primal for twisted forms");
-
     one_of(c.velocity.representation, "velocity.representation", {"flux", "vector"});
 
     one_of(c.discretization.reconstruction, "discretization.reconstruction", {"centered", "upwind", "weno3", "weno5"});
@@ -177,15 +173,14 @@ void validate(Config& c)
         fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field");
     if (m.open()) {
         if (c.discretization.lie_form == "skew") fail("discretization.lie_form", "skew needs periodic boundaries");
-        if (c.form.bundle == "tangent" || c.form.bundle == "cotangent")
-            fail("form.bundle", "tangent and cotangent bundles need periodic boundaries");
         if (c.inflow.data == "exact" && !X->flow_known_at_all_times())
             fail("inflow.data", "exact needs a velocity field whose flow map is known at all times (constant, "
                                 "solid_body, vortex); use zero");
     }
-    if (c.velocity.field == "solid_body" && (c.form.bundle == "tangent" || c.form.bundle == "cotangent"))
+    const bool vectors = c.form.bundle == "tangent" || c.form.bundle == "cotangent";
+    if (!m.open() && c.velocity.field == "solid_body" && vectors)
         fail("velocity.field", "solid_body is not periodic, and the jump of its gradient at the box boundary makes "
-                               "tangent and cotangent advection unstable; use vortex");
+                               "tangent and cotangent advection unstable; use vortex, or open boundaries");
     if (c.discretization.lie_form == "skew" && c.form.bundle != "scalar" && c.form.bundle != "trivial")
         fail("discretization.lie_form", "skew needs a scalar or trivial bundle");
     auto& ic = c.initial_condition;

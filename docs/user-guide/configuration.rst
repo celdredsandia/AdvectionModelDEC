@@ -50,7 +50,9 @@ The run name (default ``run``).
      - see meaning
      - ``straight_on_primal`` or ``twisted_on_primal`` (see
        :doc:`equation`). Defaults to ``straight_on_primal``, except for
-       twisted forms on open grids, which need ``twisted_on_primal``.
+       twisted forms on open grids, where ``twisted_on_primal`` hosts them
+       on the primal complex. Either mapping works on open grids (see
+       :doc:`open-boundaries`).
 
 ``inflow``
 ----------

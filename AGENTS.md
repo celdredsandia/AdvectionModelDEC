@@ -145,16 +145,18 @@ ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs pyth
   through the same `declib::LieDerivative`, which adds the velocity-gradient
   term for tangent and cotangent fibers (global Cartesian frame). Exact
   solutions pull each fiber component back and apply the fiber map
-  (identity, J⁻¹, Jᵀ) in `InitialCondition::exact`. Velocities used with
-  tangent or cotangent fibers must be periodic and smooth (`solid_body` is
-  rejected for them; use `vortex`).
+  (identity, J⁻¹, Jᵀ) in `InitialCondition::exact`. On periodic grids,
+  velocities used with tangent or cotangent fibers must be periodic and
+  smooth (`solid_body` is rejected for them there; use `vortex`); on open
+  grids the velocity gradient is one-sided at the boundary.
 - **Open boundaries** (`mesh.boundary: open`) use DecLib's exterior values
   (`Form::set_exterior_values`) as inflow data: the right-hand side sets
   them at each stage's time from the exact solution (or zero) on a copy of
-  the stage value, and the velocity form carries its own. Only forms hosted
-  on the primal complex are supported (the mapping follows the orientation
-  on open grids); skew, tangent and cotangent fibers, and `exact` data for
-  flows without a known flow map, are rejected by both readers. What is
+  the stage value, and the velocity form carries its own. The mapping
+  defaults to the primal-hosted one on open grids; dual-hosted forms are
+  closed by DecLib's boundary fluxes on their cut cells and need zero
+  exterior values (not none) for `zero` data. Skew and `exact` data for
+  flows without a known flow map are rejected by both readers. What is
   missing for the rest belongs in DecLib.
 
 ## Conventions

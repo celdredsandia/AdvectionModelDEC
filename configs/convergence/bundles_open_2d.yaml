@@ -1,0 +1,31 @@
+# Vectors and covectors carried a quarter turn by solid-body rotation on an open box, with the
+# exact solution as inflow data, against a trivial bundle (two scalar forms, no fiber term) as the
+# baseline. On a periodic box solid-body rotation is refused for tangent and cotangent forms (its
+# gradient jumps at the wrap); on an open box DecLib's VelocityGradient uses one-sided stencils at
+# the boundary, and the fiber term is exact for the affine rotation field, so every bundle
+# converges at the orders of its components.
+#
+#   advect-runs converge configs/convergence/bundles_open_2d.yaml -o runs/bundles_open_2d -j 4 \
+#     --advect build/advect
+name: bundles_open_2d
+base:
+  mesh: {dim: 2, boundary: open}
+  form: {rank: 2}
+  velocity: {field: solid_body, representation: flux}
+  discretization: {velocity_order: 4}
+  initial_condition:
+    profile: sine
+    fiber:
+      - {params: {wavenumbers: [1, 1]}}
+      - {params: {wavenumbers: [1, -1]}}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  form.bundle: [trivial, tangent, cotangent]
+  discretization.reconstruction: [centered, weno3, weno5]
+  form.degree: [0, 1, 2]
+convergence:
+  cells: [32, 64, 128, 256]
+  expected:
+    discretization.reconstruction: {centered: 2, weno3: 3, weno5: 3}
+  tolerance: 0.3

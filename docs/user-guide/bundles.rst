@@ -34,9 +34,12 @@ fiber norms, and bounds are tracked per component for trivial bundles;
 tangent and cotangent fibers mix under the flow, so they have no bounds.
 
 The velocity-gradient term uses the gradient at cell centres, which is
-exact for affine velocities and second order otherwise, and it needs a
-periodic, smooth velocity: ``solid_body`` is rejected for tangent and
-cotangent bundles (use ``vortex``), as are open grids.
+exact for affine velocities and second order otherwise. On a periodic grid
+it needs a periodic, smooth velocity: ``solid_body`` is rejected there for
+tangent and cotangent bundles (its gradient jumps at the wrap; use
+``vortex``). On open grids (see :doc:`open-boundaries`) the gradient uses
+one-sided stencils at the boundary, still exact for affine velocities, and
+``solid_body`` is allowed.
 
 Measured L2 orders: in translation (``configs/convergence/bundles_2d.yaml``)
 every bundle measures exactly the orders of its scalar components (upwind

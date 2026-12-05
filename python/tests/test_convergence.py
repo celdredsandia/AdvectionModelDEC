@@ -217,6 +217,22 @@ def test_orders_on_an_open_box(advect, tmp_path):
         assert s.order("l2") >= {**EXPECTED, "weno5": 3.5}[r] - 0.25, s.name
 
 
+def test_orders_on_an_open_box_for_dual_hosted_forms(advect, tmp_path):
+    # Milestone 7: forms hosted on the dual complex converge on an open box too. 0-forms have no
+    # cut cells; for 1- and 2-forms the cut boundary cells are first order locally, which leaves
+    # centered at second order and lowers WENO5 to between 2 and 2.5.
+    base = {"mesh": {"dim": 2, "boundary": "open", "mapping": "twisted_on_primal"}, "form": {"orientation": "straight"},
+            "initial_condition": {"profile": "sine"}, "velocity": {"params": {"velocity": [1.0, -0.6]}},
+            "time": {"method": "ssprk104", "cfl": 0.2, "final_time": 0.25}, "output": {"diagnostics_every": 1000}}
+    conv = converge(advect, tmp_path, base,
+                    {"discretization.reconstruction": ["centered", "weno5"], "form.degree": [0, 1, 2]}, [16, 32, 64])
+    assert len(conv.studies) == 6
+    for s in conv.studies:
+        r, k = s.labels["discretization.reconstruction"], int(s.labels["form.degree"])
+        want = 2 if r == "centered" else 4.25 if k == 0 else 2.25
+        assert s.order("l2") >= want - 0.25, s.name
+
+
 def test_errors_against_the_finest_level(advect, tmp_path):
     # The deformation field's exact solution is known only at whole periods: at t = 0.25 the
     # errors are measured against the finest level with declib.post (a straight 0-form is

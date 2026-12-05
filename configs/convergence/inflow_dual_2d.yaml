@@ -1,0 +1,27 @@
+# The open-box translation of inflow_2d with the form hosted on the dual
+# complex (a straight form with twisted_on_primal): the boundary cuts the
+# boundary cells in half, and DecLib closes them with boundary fluxes, from
+# the inflow data on inflow faces and extrapolated from inside on outflow
+# faces. 0-forms have no cut cells. For 1- and 2-forms the truncation error on
+# the cut cells is first order relative to their values, in one strip of cells:
+# upwind and centered keep their orders, WENO3 measures 2.6 to 2.8 and WENO5
+# 2.2 to 2.5 (0-forms: WENO3 3, WENO5 3.8, limited by the third-order trace).
+#
+#   advect-runs converge configs/convergence/inflow_dual_2d.yaml -o runs/inflow_dual_2d -j 4 --advect build/advect
+name: inflow_dual_2d
+base:
+  mesh: {dim: 2, boundary: open, mapping: twisted_on_primal}
+  form: {orientation: straight}
+  inflow: {data: exact}
+  velocity: {field: constant, representation: flux, params: {velocity: [1.0, -0.6]}}
+  initial_condition: {profile: sine}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.5}
+  output: {diagnostics_every: 1000}
+sweep:
+  discretization.reconstruction: [upwind, centered, weno3, weno5]
+  form.degree: [0, 1, 2]
+convergence:
+  cells: [16, 32, 64, 128]
+  expected:
+    discretization.reconstruction: {upwind: 1, centered: 2, weno3: 2.75, weno5: 2.5}
+  tolerance: 0.35
