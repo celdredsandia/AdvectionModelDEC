@@ -46,4 +46,9 @@ every bundle measures exactly the orders of its scalar components (upwind
 0.89, centered 2.00, WENO3 2.93 to 2.99, WENO5 4.25 to 4.28); in the
 non-affine part of a vortex (``bundles_vortex_2d.yaml``) tangent and
 cotangent forms reach second order, capped by the velocity interpolation
-and the fiber term.
+and the fiber term. On an open box (``bundles_open_2d.yaml``, solid-body rotation with
+exact inflow, ``velocity_order: 4``, up to 256²) tangent and cotangent forms
+match the trivial baseline: centered 2.00 to 2.01, WENO3 2.95 to 3.00,
+WENO5 3.9 for 0-forms and 2.96 to 2.99 for 1- and 2-forms. With the default
+``velocity_order: 2``, 1-forms are second order under any non-constant
+velocity.

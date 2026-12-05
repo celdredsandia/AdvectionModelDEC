@@ -84,6 +84,14 @@ SSPRK(10,4) at fixed CFL unless noted.
        3.5 for 1- and 2-forms (see :doc:`open-boundaries`).
    * - ``inflow_rotation_2d.yaml``
      - Solid-body rotation, open against periodic box (SSPRK(3,3)).
+   * - ``inflow_dual_2d.yaml``
+     - Translation across an open box of forms hosted on the dual complex:
+       centered 2.0, WENO3 3.0 and WENO5 3.8 for 0-forms; WENO3 2.6 to
+       2.8 and WENO5 2.2 to 2.5 for 1- and 2-forms (first-order cut cells).
+   * - ``bundles_open_2d.yaml``
+     - Solid-body rotation of trivial, tangent and cotangent forms on an
+       open box, up to 256² with fourth-order velocity interpolation: the
+       scalar orders (WENO5 3 for 1- and 2-forms).
 
 .. figure:: ../convergence/rates_2d_l2.png
    :alt: L2 error against cell size in 2D for every reconstruction, degree and

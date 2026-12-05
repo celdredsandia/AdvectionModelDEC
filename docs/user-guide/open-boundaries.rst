@@ -57,7 +57,8 @@ closure reads them. The cut cells are first order locally for 1- and
 Tangent and cotangent fibers work on open grids: DecLib's velocity gradient
 uses one-sided stencils at the boundary, exact for affine velocities, so
 ``solid_body`` rotation, refused for them on periodic grids (its gradient
-jumps at the wrap), is allowed on open ones.
+jumps at the wrap), is allowed on open ones. They converge at the orders of
+their scalar components (see :doc:`bundles`).
 
 Scope
 -----

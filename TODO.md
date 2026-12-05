@@ -282,7 +282,7 @@ Left:
   (L∞ 3) on open boxes; a fourth-order one-sided closure would restore
   4 in L2 (DecLib).
 - **Dual-hosted forms, tangent and cotangent fibers, and the skew form**
-  on open grids: Milestone 7.
+  on open grids: Milestone 7 (the first two are done).
 - **Inflow data for `deformation` and `compressible`**, whose flow maps are
   known only at whole periods, would need the flow map at all times (or
   time-integrated characteristics); only `zero` data is allowed for them now.
@@ -298,32 +298,36 @@ say so. Decided (Chris, 2026-12-05): the third-order WENO5 outflow closure
 is acceptable for all of it, and the skew form comes in both a SAT and a
 strong inflow version.
 
-- **Tangent and cotangent fibers** (DecLib, then here). Only
-  `VelocityGradient` refuses non-periodic axes; L_X of the fibers already
-  works with exterior values. Extend its cell-centre velocity proxy into
-  the ghost layer from the velocity form's exterior values (a second-order
-  one-sided difference where none are set) and drop the periodic check.
-  Here: drop the bundle rejection on open grids and restrict the
-  `solid_body` rejection to periodic grids. Done when a DecLib test shows
-  the gradient exact for an affine velocity on a bounded grid, ghost layer
-  included; `configs/convergence/bundles_open_2d.yaml` (open box, exact
-  inflow) gives the scalar orders for every bundle (WENO5 1-forms 3.5);
-  and `solid_body` rotation of vector and covector forms converges on an
-  open box.
-- **Dual-hosted forms** (DecLib, then here). `check_exterior` in DecLib's
-  `src/operators/derived.cpp` refuses them. A dual-hosted form's boundary
-  cells are cut in half, so the Lie derivative needs (1) exterior values
-  for the outer halves of cut cells, (2) the boundary fluxes as natural
-  boundary data (`Form::set_boundary_values`): inflow from the data,
-  outflow reconstructed one-sided from inside, (3) α's trace for the
-  i_X dα term (inflow from the `Trace` of the exact solution, outflow
-  extrapolated), (4) the dual stencil in `derive_exterior`, and (5) the
-  same terms in the linear part, so the Jacobian matches. DecLib tests
-  extend `tests/test_inflow.cpp` to dual-hosted forms. Here: drop the
-  mapping rejection and sweep `mesh.mapping` in `inflow_2d.yaml`. Done
-  when both mappings reach the same orders for every degree, the change
-  in total mass equals the time-integrated boundary flux to round-off,
-  and zero inflow empties the box for dual-hosted forms too.
+Done (DecLib#37, here PR #10):
+
+- **Tangent and cotangent fibers.** DecLib's `VelocityGradient` uses
+  one-sided second-order stencils at non-periodic boundaries (exact for
+  affine velocities) and reads the velocity's exterior values. Here the
+  bundle rejection on open grids is gone and `solid_body` is refused for
+  tangent and cotangent fibers only on periodic grids. Vector and covector
+  forms rotating on an open box converge (C++ test), and
+  `configs/convergence/bundles_open_2d.yaml` (solid-body rotation, exact
+  inflow, up to 256²) gives every bundle the orders of its trivial
+  baseline: centered 2.00 to 2.01, WENO3 2.95 to 3.00, WENO5 3.9 for 0-forms and 2.96 to 2.99 for 1- and 2-forms (the third-order outflow closure). Deviation: 1-forms need `velocity_order: 4` there;
+  with the default second-order velocity interpolation they are second
+  order under any non-constant velocity (as in `bundles_vortex_2d`), and
+  WENO5 1-forms reach 3, not 3.5.
+- **Dual-hosted forms.** DecLib closes the cut boundary cells: boundary
+  fluxes from the inflow data or extrapolated from inside, the trace of α
+  for dα, exterior values clipped to the inner part of cut faces, the same
+  terms in the linear part, and a stencil width of at least 3. Here the
+  mapping rejection is gone, dual-hosted forms get width 3, and `zero` data
+  are set as zero exterior values (the closure reads them). Zero inflow
+  empties the box (C++ test). Deviation: the cut cells are first order
+  locally for 1- and 2-forms, so the orders are below the primal ones:
+  `configs/convergence/inflow_dual_2d.yaml` (a study of its own rather
+  than a mapping sweep in `inflow_2d.yaml`) gives upwind 0.91, centered
+  2.0, WENO3 2.99 for 0-forms and 2.6 to 2.8 otherwise, WENO5 3.8 for
+  0-forms and 2.2 to 2.5 otherwise. Not done: the mass balance against the
+  time-integrated boundary flux, which needs a mass-flux diagnostic.
+
+Left:
+
 - **The skew form** (DecLib, then here). On an open grid the split form
   must keep the boundary flux. With A the linear part of the centred L_X,
   M the Hodge star, B the summation-by-parts boundary form
@@ -358,13 +362,13 @@ around here. Done so far: CMake packaging and an HDF5-enabled PETSc cache
 norm (DecLib#29), proxy reconstruction of point values for plotting k-forms
 (`ProxyReconstruction`, `declib.post.proxy`), the `SnesResidual` returned
 by `NonlinearOperator::attach()` (DecLib#22), and the Lie derivative of
-bundle-valued forms (DecLib#31), and inflow data on non-periodic grids
-(exterior values, DecLib#33). Open:
+bundle-valued forms (DecLib#31), inflow data on non-periodic grids
+(exterior values, DecLib#33), and `VelocityGradient` and dual-hosted forms
+on them (DecLib#37). Open:
 
 - A fourth-order WENO5 closure at outflow faces (Milestone 6).
-- `VelocityGradient` on non-periodic axes, inflow data for dual-hosted
-  forms, and the summation-by-parts boundary form of the centred Lie
-  derivative with SAT and strong skew operators (Milestone 7).
+- The summation-by-parts boundary form of the centred Lie derivative with
+  SAT and strong skew operators (Milestone 7).
 - A higher-order fiber term for tangent and cotangent forms (DecLib's TODO).
 
 ## Open questions for Chris

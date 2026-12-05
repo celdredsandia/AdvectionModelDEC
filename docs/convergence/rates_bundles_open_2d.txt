@@ -1,0 +1,162 @@
+bundle-trivial__reconstruction-centered__degree-0  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   3.892e-02      -
+         64x64  1.562e-02   9.644e-03   2.01
+       128x128  7.812e-03   2.403e-03   2.00
+       256x256  3.906e-03   5.998e-04   2.00
+bundle-trivial__reconstruction-centered__degree-1  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.133e-02      -
+         64x64  1.562e-02   1.521e-02   2.01
+       128x128  7.812e-03   3.778e-03   2.01
+       256x256  3.906e-03   9.411e-04   2.01
+bundle-trivial__reconstruction-centered__degree-2  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   3.551e-02      -
+         64x64  1.562e-02   8.735e-03   2.02
+       128x128  7.812e-03   2.159e-03   2.02
+       256x256  3.906e-03   5.363e-04   2.01
+bundle-trivial__reconstruction-weno3__degree-0  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.470e-02      -
+         64x64  1.562e-02   1.934e-03   2.93
+       128x128  7.812e-03   2.429e-04   2.99
+       256x256  3.906e-03   3.033e-05   3.00
+bundle-trivial__reconstruction-weno3__degree-1  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.579e-02      -
+         64x64  1.562e-02   3.909e-03   2.72
+       128x128  7.812e-03   5.131e-04   2.93
+       256x256  3.906e-03   6.546e-05   2.97
+bundle-trivial__reconstruction-weno3__degree-2  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.922e-02      -
+         64x64  1.562e-02   3.028e-03   2.67
+       128x128  7.812e-03   4.038e-04   2.91
+       256x256  3.906e-03   5.195e-05   2.96
+bundle-trivial__reconstruction-weno5__degree-0  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.902e-04      -
+         64x64  1.562e-02   1.526e-05   4.25
+       128x128  7.812e-03   1.007e-06   3.92
+       256x256  3.906e-03   6.896e-08   3.87
+bundle-trivial__reconstruction-weno5__degree-1  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.086e-03      -
+         64x64  1.562e-02   1.268e-04   3.10
+       128x128  7.812e-03   1.620e-05   2.97
+       256x256  3.906e-03   2.088e-06   2.96
+bundle-trivial__reconstruction-weno5__degree-2  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.362e-04      -
+         64x64  1.562e-02   5.965e-05   3.41
+       128x128  7.812e-03   7.046e-06   3.08
+       256x256  3.906e-03   8.841e-07   2.99
+bundle-tangent__reconstruction-centered__degree-0  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   3.892e-02      -
+         64x64  1.562e-02   9.644e-03   2.01
+       128x128  7.812e-03   2.403e-03   2.00
+       256x256  3.906e-03   5.998e-04   2.00
+bundle-tangent__reconstruction-centered__degree-1  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.134e-02      -
+         64x64  1.562e-02   1.521e-02   2.01
+       128x128  7.812e-03   3.778e-03   2.01
+       256x256  3.906e-03   9.411e-04   2.01
+bundle-tangent__reconstruction-centered__degree-2  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   3.551e-02      -
+         64x64  1.562e-02   8.735e-03   2.02
+       128x128  7.812e-03   2.159e-03   2.02
+       256x256  3.906e-03   5.363e-04   2.01
+bundle-tangent__reconstruction-weno3__degree-0  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.495e-02      -
+         64x64  1.562e-02   1.955e-03   2.94
+       128x128  7.812e-03   2.452e-04   2.99
+       256x256  3.906e-03   3.061e-05   3.00
+bundle-tangent__reconstruction-weno3__degree-1  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.490e-02      -
+         64x64  1.562e-02   3.737e-03   2.74
+       128x128  7.812e-03   4.899e-04   2.93
+       256x256  3.906e-03   6.257e-05   2.97
+bundle-tangent__reconstruction-weno3__degree-2  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.789e-02      -
+         64x64  1.562e-02   2.790e-03   2.68
+       128x128  7.812e-03   3.718e-04   2.91
+       256x256  3.906e-03   4.798e-05   2.95
+bundle-tangent__reconstruction-weno5__degree-0  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.891e-04      -
+         64x64  1.562e-02   1.507e-05   4.26
+       128x128  7.812e-03   9.886e-07   3.93
+       256x256  3.906e-03   6.541e-08   3.92
+bundle-tangent__reconstruction-weno5__degree-1  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.084e-03      -
+         64x64  1.562e-02   1.267e-04   3.10
+       128x128  7.812e-03   1.620e-05   2.97
+       256x256  3.906e-03   2.087e-06   2.96
+bundle-tangent__reconstruction-weno5__degree-2  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.367e-04      -
+         64x64  1.562e-02   5.975e-05   3.41
+       128x128  7.812e-03   7.053e-06   3.08
+       256x256  3.906e-03   8.851e-07   2.99
+bundle-cotangent__reconstruction-centered__degree-0  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   3.892e-02      -
+         64x64  1.562e-02   9.644e-03   2.01
+       128x128  7.812e-03   2.403e-03   2.00
+       256x256  3.906e-03   5.998e-04   2.00
+bundle-cotangent__reconstruction-centered__degree-1  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.134e-02      -
+         64x64  1.562e-02   1.521e-02   2.01
+       128x128  7.812e-03   3.778e-03   2.01
+       256x256  3.906e-03   9.411e-04   2.01
+bundle-cotangent__reconstruction-centered__degree-2  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   3.551e-02      -
+         64x64  1.562e-02   8.735e-03   2.02
+       128x128  7.812e-03   2.159e-03   2.02
+       256x256  3.906e-03   5.363e-04   2.01
+bundle-cotangent__reconstruction-weno3__degree-0  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.495e-02      -
+         64x64  1.562e-02   1.955e-03   2.94
+       128x128  7.812e-03   2.452e-04   2.99
+       256x256  3.906e-03   3.061e-05   3.00
+bundle-cotangent__reconstruction-weno3__degree-1  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.490e-02      -
+         64x64  1.562e-02   3.737e-03   2.74
+       128x128  7.812e-03   4.899e-04   2.93
+       256x256  3.906e-03   6.257e-05   2.97
+bundle-cotangent__reconstruction-weno3__degree-2  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.789e-02      -
+         64x64  1.562e-02   2.790e-03   2.68
+       128x128  7.812e-03   3.718e-04   2.91
+       256x256  3.906e-03   4.798e-05   2.95
+bundle-cotangent__reconstruction-weno5__degree-0  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.891e-04      -
+         64x64  1.562e-02   1.507e-05   4.26
+       128x128  7.812e-03   9.886e-07   3.93
+       256x256  3.906e-03   6.541e-08   3.92
+bundle-cotangent__reconstruction-weno5__degree-1  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.084e-03      -
+         64x64  1.562e-02   1.267e-04   3.10
+       128x128  7.812e-03   1.620e-05   2.97
+       256x256  3.906e-03   2.087e-06   2.96
+bundle-cotangent__reconstruction-weno5__degree-2  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.367e-04      -
+         64x64  1.562e-02   5.975e-05   3.41
+       128x128  7.812e-03   7.053e-06   3.08
+       256x256  3.906e-03   8.851e-07   2.99

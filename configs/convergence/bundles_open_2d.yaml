@@ -3,7 +3,8 @@
 # baseline. On a periodic box solid-body rotation is refused for tangent and cotangent forms (its
 # gradient jumps at the wrap); on an open box DecLib's VelocityGradient uses one-sided stencils at
 # the boundary, and the fiber term is exact for the affine rotation field, so every bundle
-# converges at the orders of its components.
+# converges at the orders of its components. Fourth-order velocity interpolation: with the
+# default second-order one, 1-forms are second order under any non-constant velocity.
 #
 #   advect-runs converge configs/convergence/bundles_open_2d.yaml -o runs/bundles_open_2d -j 4 \
 #     --advect build/advect
