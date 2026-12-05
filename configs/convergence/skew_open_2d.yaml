@@ -1,0 +1,21 @@
+# The energy-conserving skew form of a scalar on an open box, translated and rotated, with the
+# exact solution as inflow data taken by a SAT penalty or strongly. Implicit midpoint at CFL 0.5;
+# the summation-by-parts boundary rows are first order, which keeps second order globally.
+#
+#   advect-runs converge configs/convergence/skew_open_2d.yaml -o runs/skew_open_2d -j 4 \
+#     --advect build/advect
+name: skew_open_2d
+base:
+  mesh: {dim: 2, boundary: open}
+  velocity: {representation: flux}
+  initial_condition: {profile: sine}
+  discretization: {reconstruction: centered, lie_form: skew}
+  time: {method: implicit_midpoint, cfl: 0.5, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  velocity.field: [constant, solid_body]
+  inflow.skew: [sat, strong]
+convergence:
+  cells: [16, 32, 64, 128]
+  expected: 2
+  tolerance: 0.25

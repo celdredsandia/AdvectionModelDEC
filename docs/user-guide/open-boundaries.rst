@@ -60,10 +60,43 @@ uses one-sided stencils at the boundary, exact for affine velocities, so
 jumps at the wrap), is allowed on open ones. They converge at the orders of
 their scalar components (see :doc:`bundles`).
 
+The skew form
+-------------
+
+On open grids the skew form (``lie_form: skew``) works for 0-forms hosted
+on the primal complex, scalar or trivial bundle. DecLib's
+``SkewLieDerivative`` extrapolates the form linearly beyond the boundary
+inside the centered :math:`L_X`, which makes it satisfy summation by parts:
+:math:`M L + L^T M = B` with :math:`B` diagonal on the boundary vertices,
+:math:`X \cdot n` times the vertex's dual face. The boundary rows are
+one-sided differences, first order locally and second order globally.
+``inflow.skew`` picks how the inflow data :math:`g` enter:
+
+``sat`` (the default)
+   A penalty,
+   :math:`\tfrac12 M^{-1}\big(B_\text{out}\alpha + B_\text{in}(2g - \alpha)\big)`.
+   The energy :math:`\tfrac12\|\alpha\|_2^2` then changes by the outflow
+   loss, the energy the data bring in, and a dissipative penalty
+   :math:`\tfrac12 (\alpha - g)^T B_\text{in} (\alpha - g) \le 0`;
+   with ``implicit_midpoint`` each step changes it by exactly
+   :math:`\Delta t` times these boundary terms at the midpoint (to about
+   :math:`10^{-14}` relative in the tests).
+``strong``
+   The inflow vertices are set to the data at every stage (identity rows
+   in the implicit solves), and the rest evolve with the outflow term only.
+
+The diagnostics column ``boundary_flux`` holds the boundary terms of the
+energy rate (for ``strong``, the outflow loss and the data's inflow).
+Both versions converge at second order for translation and solid-body
+rotation (tests, and ``configs/convergence/skew_open_2d.yaml``). 1- and
+2-forms are refused: for cells that extend along a boundary axis the
+extrapolation along it is constant, zeroth order locally, and a linear one
+makes :math:`B` indefinite.
+
 Scope
 -----
 
-* The skew form needs periodic grids.
+* The skew form needs 0-forms hosted on the primal complex.
 * ``exact`` data are rejected for ``deformation`` and ``compressible``;
   use ``zero``.
 * Mass and energy change by what crosses the boundary.

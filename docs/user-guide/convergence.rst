@@ -92,6 +92,9 @@ SSPRK(10,4) at fixed CFL unless noted.
      - Solid-body rotation of trivial, tangent and cotangent forms on an
        open box, up to 256² with fourth-order velocity interpolation: the
        scalar orders (WENO5 3 for 1- and 2-forms).
+   * - ``skew_open_2d.yaml``
+     - The skew form of a scalar on an open box, translated and rotated,
+       SAT and strong inflow (implicit midpoint): 1.99 to 2.00.
 
 .. figure:: ../convergence/rates_2d_l2.png
    :alt: L2 error against cell size in 2D for every reconstruction, degree and
