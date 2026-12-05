@@ -37,6 +37,19 @@ public:
 
     /// @brief True if F does not depend on t.
     [[nodiscard]] virtual bool autonomous() const { return false; }
+
+    /**
+     * @brief Impose constraints on a stage value @p u at time @p t: unknowns
+     *        set to data (strong boundary conditions), whose rows of F are zero.
+     *
+     * The steppers call it on every stage value and on the new solution. The
+     * default does nothing.
+     */
+    virtual void constrain(declib::Form& u, Real t)
+    {
+        (void)u;
+        (void)t;
+    }
 };
 
 /// @brief A one-step time integrator.

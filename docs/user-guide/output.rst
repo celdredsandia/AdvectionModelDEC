@@ -22,7 +22,9 @@ A run writes one directory (``output.directory``, or ``advect --output``):
 
      ``step``, ``time``, ``dt``, ``l1_error``, ``l2_error``,
      ``linf_error``, ``l2_norm``, ``mass``, ``min``, ``max``,
-     ``undershoot``, ``overshoot``; for a bundle of rank :math:`r > 1` also
+     ``undershoot``, ``overshoot``, ``boundary_flux`` (for the skew form
+     on open grids: the boundary terms of the energy rate, see
+     :doc:`open-boundaries`); for a bundle of rank :math:`r > 1` also
      ``l1_error_fiber<c>``, ``l2_error_fiber<c>`` and
      ``linf_error_fiber<c>`` for :math:`c = 0, \dots, r-1`.
 

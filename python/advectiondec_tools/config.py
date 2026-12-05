@@ -51,6 +51,7 @@ Params = dict[str, list[float]]
 MAPPINGS = ("straight_on_primal", "twisted_on_primal")
 BOUNDARIES = ("periodic", "open")
 INFLOW_DATA = ("exact", "zero")
+SKEW_INFLOW = ("sat", "strong")
 ORIENTATIONS = ("straight", "twisted")
 REPRESENTATIONS = ("flux", "vector")
 RECONSTRUCTIONS = ("centered", "upwind", "weno3", "weno5")
@@ -225,9 +226,14 @@ class MeshConfig:
 
 @dataclass
 class InflowConfig:
-    """Inflow data on open axes: the exact solution (``exact``) or nothing (``zero``)."""
+    """Inflow data on open axes: the exact solution (``exact``) or nothing (``zero``).
+
+    ``skew`` is how the skew form takes them: ``sat`` (a penalty toward the
+    data) or ``strong`` (the inflow unknowns are set to the data).
+    """
 
     data: str = "exact"
+    skew: str = "sat"
 
 
 @dataclass
@@ -373,9 +379,11 @@ class Config:
         if "mapping" in m:
             c.mesh.mapping = _string(m["mapping"], "mesh.mapping")
         if "inflow" in root:
-            i = _mapping(root["inflow"], "inflow", ("data",))
+            i = _mapping(root["inflow"], "inflow", ("data", "skew"))
             if "data" in i:
                 c.inflow.data = _string(i["data"], "inflow.data")
+            if "skew" in i:
+                c.inflow.skew = _string(i["skew"], "inflow.skew")
 
         f = _mapping(root.get("form"), "form", ("degree", "orientation", "bundle", "rank", "fiber_orientation"))
         if "degree" in f:
@@ -532,6 +540,7 @@ class Config:
         if d.lie_form == "skew" and d.reconstruction != "centered":
             _fail("discretization.lie_form", "skew needs discretization.reconstruction: centered")
         _one_of(self.inflow.data, "inflow.data", INFLOW_DATA)
+        _one_of(self.inflow.skew, "inflow.skew", SKEW_INFLOW)
 
         t = self.time
         if not t.final_time > 0:
@@ -560,8 +569,10 @@ class Config:
         if d.lie_form == "skew" and not (steady and divergence_free):
             _fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field")
         if m.open:
-            if d.lie_form == "skew":
-                _fail("discretization.lie_form", "skew needs periodic boundaries")
+            dual_hosted = (f.orientation == "twisted") != (m.mapping == "twisted_on_primal")
+            if d.lie_form == "skew" and (f.degree != 0 or dual_hosted):
+                _fail("discretization.lie_form", "on open grids skew supports 0-forms hosted on the primal complex "
+                                                 "only (the default mapping)")
             if self.inflow.data == "exact" and not flow_known:
                 _fail("inflow.data", "exact needs a velocity field whose flow map is known at all times (constant, "
                                      "solid_body, vortex); use zero")
@@ -688,7 +699,7 @@ class Config:
                 "boundary": list(self.mesh.boundary),
                 "mapping": self.mesh.mapping,
             },
-            "inflow": {"data": self.inflow.data},
+            "inflow": {"data": self.inflow.data, "skew": self.inflow.skew},
             "form": {
                 "degree": self.form.degree,
                 "orientation": self.form.orientation,

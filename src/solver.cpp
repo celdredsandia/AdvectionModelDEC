@@ -72,6 +72,7 @@ RunResult run(const Config& config, MPI_Comm comm, bool write_output)
     result.steps = steps;
     result.dt = dt;
     result.first = diag.compute(u, 0, 0, 0);
+    result.first.boundary_flux = rhs.boundary_flux(u, 0);
     if (out) out->diagnostics(result.first);
     write_snapshot(0);
     for (int n = 1; n <= steps; ++n) {
@@ -81,6 +82,7 @@ RunResult run(const Config& config, MPI_Comm comm, bool write_output)
         const bool last = n == steps;
         if (last || n % oc.diagnostics_every == 0) {
             DiagnosticsRow row = diag.compute(u, n, t, dt);
+            row.boundary_flux = rhs.boundary_flux(u, t);
             if (out) out->diagnostics(row);
             if (last) result.last = row;
         }

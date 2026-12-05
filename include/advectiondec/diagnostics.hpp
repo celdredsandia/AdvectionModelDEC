@@ -38,6 +38,9 @@ struct DiagnosticsRow {
     std::optional<Real> max;          ///< Maximum density.
     std::optional<Real> undershoot;   ///< How far min falls below the reference minimum (0 if not).
     std::optional<Real> overshoot;    ///< How far max rises above the reference maximum (0 if not).
+    /// The boundary terms of the energy rate \f$\tfrac{d}{dt} \tfrac12 \|\alpha\|_2^2\f$, for the skew form on
+    /// open grids (AdvectionRHS::boundary_flux()).
+    std::optional<Real> boundary_flux;
     /// Per fiber component, for bundles of rank above 1 when the exact solution is known: the
     /// errors of each component (the totals above are the norms of the fiber: l1 sums the
     /// components, l2 is the root of the sum of squares, linf the largest).

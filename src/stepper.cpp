@@ -49,6 +49,7 @@ void ShuOsherRK::step(RightHandSide& F, declib::Form& u, Real t, Real dt)
     U.reserve(s + 1);
     K.reserve(s);
     U.push_back(u.copy());
+    F.constrain(U[0], t);
     for (int i = 1; i <= s; ++i) {
         K.push_back(V.zeros());
         F.evaluate(U[i - 1], t + c_[i - 1] * dt, K[i - 1]);
@@ -58,6 +59,7 @@ void ShuOsherRK::step(RightHandSide& F, declib::Form& u, Real t, Real dt)
             if (a != 0) next.axpy(a, U[j]);
             if (b != 0) next.axpy(dt * b, K[j]);
         }
+        F.constrain(next, t + (i < s ? c_[i] : 1) * dt);
         U.push_back(std::move(next));
     }
     u = std::move(U[s]);
@@ -197,6 +199,8 @@ void DiagonallyImplicitRK::step(RightHandSide& F, declib::Form& u, Real t, Real 
         for (int j = 0; j < i; ++j)
             if (a_[i][j] != 0) rhs.axpy(dt * a_[i][j], K[j]);
         const Real ti = t + c_[i] * dt, h = dt * a_[i][i];
+        // Constrained unknowns have zero rows in F, so the stage keeps them at rhs.
+        F.constrain(rhs, ti);
         K.push_back(V.zeros());
         if (h == 0) {
             F.evaluate(rhs, ti, K[i]);
@@ -210,6 +214,7 @@ void DiagonallyImplicitRK::step(RightHandSide& F, declib::Form& u, Real t, Real 
     }
     for (int i = 0; i < s; ++i)
         if (b_[i] != 0) u.axpy(dt * b_[i], K[i]);
+    F.constrain(u, t + dt);
 }
 
 // ---------------------------------------------------------------------------

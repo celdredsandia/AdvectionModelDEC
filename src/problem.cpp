@@ -153,9 +153,9 @@ AdvectionRHS::AdvectionRHS(const Problem& problem, Real t0)
     : problem_(problem), X_(problem.velocity_form(t0)), t_X_(t0), w_(problem.space), wj_(problem.space)
 {
     if (problem.config.discretization.lie_form == "skew") {
-        const declib::OpPtr L = declib::lie_derivative(X_, problem.space, problem.scheme);
-        const declib::OpPtr M = declib::mass(problem.space);
-        A_ = 0.5 * (L - declib::inverse(M) * L->pairing_adjoint() * M);
+        S_ = declib::SkewLieDerivative::create(X_, problem.space, problem.scheme,
+                                               problem.config.inflow.skew == "strong" ? declib::SkewInflow::Strong
+                                                                                       : declib::SkewInflow::Sat);
     } else {
         L_ = declib::LieDerivative::create(X_, problem.space, problem.scheme);
     }
@@ -184,8 +184,8 @@ const declib::Form& AdvectionRHS::with_inflow(const declib::Form& u, Real t, dec
 void AdvectionRHS::evaluate(const declib::Form& u, Real t, declib::Form& f)
 {
     set_time(t);
-    if (A_)
-        A_->apply(u, f);
+    if (S_)
+        S_->apply(with_inflow(u, t, w_, t_w_), f);
     else
         L_->apply(with_inflow(u, t, w_, t_w_), f);
     f.scale(-1);
@@ -194,10 +194,23 @@ void AdvectionRHS::evaluate(const declib::Form& u, Real t, declib::Form& f)
 declib::OpPtr AdvectionRHS::jacobian(const declib::Form& u, Real t)
 {
     set_time(t);
-    return -1.0 * (A_ ? A_ : L_->jacobian(with_inflow(u, t, wj_, t_wj_)));
+    return -1.0 * (S_ ? S_->linear() : L_->jacobian(with_inflow(u, t, wj_, t_wj_)));
 }
 
-bool AdvectionRHS::linear() const { return A_ != nullptr || problem_.scheme->is_linear_in_form(); }
+bool AdvectionRHS::linear() const { return S_ != nullptr || problem_.scheme->is_linear_in_form(); }
+
+void AdvectionRHS::constrain(declib::Form& u, Real t)
+{
+    if (!S_ || !S_->bounded() || S_->inflow() != declib::SkewInflow::Strong) return;
+    problem_.set_inflow(u, t);
+    S_->impose_inflow(u);
+}
+
+std::optional<Real> AdvectionRHS::boundary_flux(const declib::Form& u, Real t)
+{
+    if (!S_ || !S_->bounded()) return std::nullopt;
+    return S_->boundary_energy_rate(with_inflow(u, t, w_, t_w_));
+}
 
 bool AdvectionRHS::autonomous() const
 {

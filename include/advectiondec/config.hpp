@@ -53,6 +53,9 @@ struct InflowConfig {
     /// `exact` (the exact solution outside the box, at the time of each stage; needs a
     /// velocity field whose flow map is known at all times) or `zero`.
     std::string data = "exact";
+    /// How the skew form (`discretization.lie_form: skew`) takes the data: `sat` (a penalty
+    /// toward the data, energy-stable) or `strong` (the inflow unknowns are set to the data).
+    std::string skew = "sat";
 };
 
 /// @brief The advected form: a k-form, scalar or valued in a vector bundle.

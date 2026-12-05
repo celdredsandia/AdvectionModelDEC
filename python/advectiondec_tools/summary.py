@@ -38,7 +38,7 @@ FORMAT = "advectiondec-summary"
 VERSION = 1
 SUMMARY = "summary.h5"
 COLUMNS = ("step", "time", "dt", "l1_error", "l2_error", "linf_error", "l2_norm", "mass", "min", "max",
-           "undershoot", "overshoot")
+           "undershoot", "overshoot", "boundary_flux")
 INT_INFO = ("steps", "ranks", "nonlinear_iterations", "linear_iterations")
 
 

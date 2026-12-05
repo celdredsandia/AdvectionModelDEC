@@ -6,6 +6,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -70,7 +71,10 @@ struct Problem {
  * conserves the energy to round-off. It equals \f$L_X\f$ in the continuum
  * when \f$L_X\f$ is skew-adjoint in \f$L^2\f$: for divergence-free \f$X\f$
  * on 0-forms and n-forms, and for Killing fields (translations, rotations)
- * on every degree.
+ * on every degree. It is DecLib's declib::SkewLieDerivative, which on open
+ * grids (0-forms) adds the summation-by-parts boundary terms with the inflow
+ * data taken as `inflow.skew` says: a SAT penalty, or strongly, by setting
+ * the inflow vertices to the data in constrain().
  *
  * On open grids the form enters with the inflow data of `inflow.data`, set
  * as the exterior values of a copy of \f$\alpha\f$ at the time of each
@@ -92,6 +96,16 @@ public:
     [[nodiscard]] bool linear() const override;
     [[nodiscard]] bool autonomous() const override;
 
+    /// @brief Set the inflow vertices of @p u to the data at @p t (skew form, strong inflow; otherwise nothing).
+    void constrain(declib::Form& u, Real t) override;
+
+    /**
+     * @brief The boundary terms of the energy rate \f$\tfrac{d}{dt} \tfrac12 \|\alpha\|_2^2\f$ at
+     *        (@p u, @p t), for the skew form on open grids (see
+     *        declib::SkewLieDerivative::boundary_energy_rate()); empty otherwise.
+     */
+    [[nodiscard]] std::optional<Real> boundary_flux(const declib::Form& u, Real t);
+
 private:
     void set_time(Real t);
 
@@ -103,8 +117,8 @@ private:
     Real t_X_;
     declib::Form w_, wj_;  // copies of the argument with inflow data, for evaluate() and jacobian()
     Real t_w_ = -1, t_wj_ = -1;
-    std::shared_ptr<const declib::LieDerivative> L_; // cartan
-    declib::OpPtr A_;                                // skew: the linear split operator
+    std::shared_ptr<const declib::LieDerivative> L_;     // cartan
+    std::shared_ptr<const declib::SkewLieDerivative> S_; // skew
 };
 
 } // namespace advectiondec
