@@ -147,6 +147,7 @@ void validate(Config& c)
     if (c.discretization.lie_form == "skew" && c.discretization.reconstruction != "centered")
         fail("discretization.lie_form", "skew needs discretization.reconstruction: centered");
     one_of(c.inflow.data, "inflow.data", {"exact", "zero"});
+    one_of(c.inflow.skew, "inflow.skew", {"sat", "strong"});
 
     if (!(c.time.final_time > 0)) fail("time.final_time", "must be positive");
     if (c.time.dt < 0) fail("time.dt", "must not be negative");
@@ -172,7 +173,10 @@ void validate(Config& c)
     if (c.discretization.lie_form == "skew" && !(X->steady() && X->divergence_free()))
         fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field");
     if (m.open()) {
-        if (c.discretization.lie_form == "skew") fail("discretization.lie_form", "skew needs periodic boundaries");
+        const bool dual_hosted = (c.form.orientation == "twisted") != (m.mapping == "twisted_on_primal");
+        if (c.discretization.lie_form == "skew" && (c.form.degree != 0 || dual_hosted))
+            fail("discretization.lie_form", "on open grids skew supports 0-forms hosted on the primal complex only "
+                                            "(the default mapping)");
         if (c.inflow.data == "exact" && !X->flow_known_at_all_times())
             fail("inflow.data", "exact needs a velocity field whose flow map is known at all times (constant, "
                                 "solid_body, vortex); use zero");
@@ -237,8 +241,9 @@ Config parse_config(const std::string& yaml)
     if (mesh["cells"] && mesh["cells"].IsScalar()) c.mesh.cells.assign(c.mesh.dim, c.mesh.cells.at(0));
     if (mesh["boundary"] && mesh["boundary"].IsScalar()) c.mesh.boundary.assign(c.mesh.dim, c.mesh.boundary.at(0));
     if (const auto in = root["inflow"]) {
-        check_keys(in, "inflow", {"data"});
+        check_keys(in, "inflow", {"data", "skew"});
         read(in, "data", "inflow", c.inflow.data);
+        read(in, "skew", "inflow", c.inflow.skew);
     }
 
     if (const auto f = root["form"]) {
@@ -345,7 +350,7 @@ std::string to_yaml(const Config& c)
     s << "mesh:\n  dim: " << c.mesh.dim << "\n  cells: " << list(cells) << "\n  lengths: " << list(c.mesh.lengths)
       << "\n  origin: " << list(c.mesh.origin) << "\n  boundary: [";
     for (std::size_t a = 0; a < c.mesh.boundary.size(); ++a) s << (a ? ", " : "") << c.mesh.boundary[a];
-    s << "]\n  mapping: " << c.mesh.mapping << "\ninflow:\n  data: " << c.inflow.data << "\n";
+    s << "]\n  mapping: " << c.mesh.mapping << "\ninflow:\n  data: " << c.inflow.data << "\n  skew: " << c.inflow.skew << "\n";
     s << "form:\n  degree: " << c.form.degree << "\n  orientation: " << c.form.orientation
       << "\n  bundle: " << c.form.bundle << "\n  rank: " << c.form.rank
       << "\n  fiber_orientation: " << c.form.fiber_orientation << "\n";

@@ -282,7 +282,7 @@ Left:
   (L∞ 3) on open boxes; a fourth-order one-sided closure would restore
   4 in L2 (DecLib).
 - **Dual-hosted forms, tangent and cotangent fibers, and the skew form**
-  on open grids: Milestone 7 (the first two are done).
+  on open grids: Milestone 7 (done; the skew form for 0-forms only).
 - **Inflow data for `deformation` and `compressible`**, whose flow maps are
   known only at whole periods, would need the flow map at all times (or
   time-integrated characteristics); only `zero` data is allowed for them now.
@@ -326,33 +326,40 @@ Done (DecLib#37, here PR #10):
   0-forms and 2.2 to 2.5 otherwise. Not done: the mass balance against the
   time-integrated boundary flux, which needs a mass-flux diagnostic.
 
+Done (DecLib#39, here the skew PR):
+
+- **The skew form**, for primal-hosted 0-forms (scalar or trivial bundle).
+  DecLib's `SkewLieDerivative` builds the split form
+  ½(A − M⁻¹A†M) with A the centred L_X whose exterior values are
+  extrapolated linearly from inside, so that M A + Aᵀ M = B holds (a DecLib
+  test checks it), and keeps the diagonal B on the boundary cells, split
+  into B_out and B_in:
+  - *SAT:* L α = ½(A − M⁻¹A†M)α + ½M⁻¹(B_out α + B_in(2g − α)), with g
+    the exterior values of α (the inflow data).
+  - *Strong:* the inflow cells are set to g after every stage (identity
+    rows in an implicit solve, `RightHandSide::constrain`), and the rest
+    evolve with ½(A − M⁻¹A†M)α + ½M⁻¹B_out α.
+
+  Here `lie_form: skew` is allowed on open grids for primal-hosted 0-forms,
+  with the new key `inflow.skew: sat | strong` (default `sat`, sweepable)
+  and a `boundary_flux` diagnostics column (the boundary terms of the
+  energy rate). With implicit midpoint, the SAT energy change per step
+  equals Δt times the boundary terms at the midpoint to 1e-11 relative
+  (C++ test); strong inflow keeps the inflow cells equal to the data to
+  1e-12; `configs/convergence/skew_open_2d.yaml` (translation and
+  solid-body rotation, both versions) gives 1.97 to 2.00. Decided (Chris,
+  2026-12-05): 0-forms now, the other degrees later. Not checked
+  separately: the bound on the strong version's energy growth by the
+  data's inflow flux.
+
 Left:
 
-- **The skew form** (DecLib, then here). On an open grid the split form
-  must keep the boundary flux. With A the linear part of the centred L_X,
-  M the Hodge star, B the summation-by-parts boundary form
-  (M A + A†M = B, nonzero only on boundary cells) split as
-  B = B_out + B_in, and g the inflow data, provide both versions:
-  - *SAT:* L α = ½(A − M⁻¹A†M)α + ½M⁻¹(B_out α + B_in(2g − α)). Its
-    energy rate is the boundary flux plus a dissipative penalty
-    −½(α − g)ᵀ|B_in|(α − g).
-  - *Strong:* the inflow boundary unknowns are set to g at every stage
-    (identity rows in the SNES residual), and the rest evolve with
-    ½(A − M⁻¹A†M)α + ½M⁻¹B_out α.
-
-  DecLib: the centred `LieDerivative` exposes B on bounded grids for
-  primal-hosted scalar and trivial-bundle forms; a test checks
-  M A + A†M − B = 0 to round-off (the main risk: the centred closure at
-  boundary faces may need adjusting to satisfy it); a helper builds either
-  version from A, M, B and g. Here: allow `lie_form: skew` on open grids
-  (centred, steady, divergence-free, scalar or trivial, primal-hosted), a
-  new key `inflow.skew: sat | strong` (default `sat`, sweepable), and a
-  `boundary_flux` diagnostics column. Done when, with implicit midpoint,
-  the SAT version's energy change per step equals Δt times the boundary
-  terms at the midpoint to about 1e-12 relative; the strong version keeps
-  the inflow cells equal to the data and its energy grows by no more than
-  the data's inflow flux; and both converge at second order for
-  translation and solid-body rotation on an open box.
+- **The skew form for k-forms, k ≥ 1, and dual-hosted forms** on open
+  grids. For cells that extend along an axis, a constant extrapolation of
+  the exterior values keeps summation by parts but is zeroth order
+  locally, and a linear one makes B indefinite. It needs a different
+  closure in DecLib (a boundary-modified energy norm, or boundary-adapted
+  centred stencils).
 
 ## Dependencies on DecLib
 
@@ -364,11 +371,11 @@ norm (DecLib#29), proxy reconstruction of point values for plotting k-forms
 by `NonlinearOperator::attach()` (DecLib#22), and the Lie derivative of
 bundle-valued forms (DecLib#31), inflow data on non-periodic grids
 (exterior values, DecLib#33), and `VelocityGradient` and dual-hosted forms
-on them (DecLib#37). Open:
+on them (DecLib#37), and the skew form with SAT and strong inflow on open
+grids for 0-forms (`SkewLieDerivative`, DecLib#39). Open:
 
 - A fourth-order WENO5 closure at outflow faces (Milestone 6).
-- The summation-by-parts boundary form of the centred Lie derivative with
-  SAT and strong skew operators (Milestone 7).
+- A skew-form closure on open grids for k-forms, k ≥ 1 (Milestone 7).
 - A higher-order fiber term for tangent and cotangent forms (DecLib's TODO).
 
 ## Open questions for Chris

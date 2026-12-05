@@ -69,6 +69,12 @@ The run name (default ``run``).
      - What enters an open grid: ``exact`` (the exact solution, at the time
        of every stage; needs ``constant``, ``solid_body`` or ``vortex``) or
        ``zero``. Ignored on periodic grids.
+   * - ``skew``
+     - ``sat``
+     - How the skew form (``lie_form: skew``) takes the data: ``sat`` (a
+       penalty toward the data, energy-stable) or ``strong`` (the inflow
+       vertices are set to the data at every stage). See
+       :doc:`open-boundaries`.
 
 ``form``
 --------
@@ -175,7 +181,7 @@ The initial form is :math:`\alpha_0 = f(x) \sum_I c_I\, \dd x^I`.
      - ``cartan``
      - ``cartan`` (:math:`\dd\, i_X + i_X \dd`, any reconstruction) or
        ``skew`` (the energy-conserving split form; needs ``centered`` and a
-       steady, divergence-free velocity on a periodic grid).
+       steady, divergence-free velocity; on open grids, 0-forms only).
 
 ``time``
 --------

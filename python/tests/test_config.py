@@ -111,7 +111,11 @@ INVALID = [
     "mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {data: periodic}",
     "mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {data: exact, values: 1}",
     "mesh: {dim: 1, cells: [8]}\ninflow: [exact]",
-    "mesh: {dim: 2, cells: 8, boundary: open}\ndiscretization: {reconstruction: centered, lie_form: skew}",
+    "mesh: {dim: 2, cells: 8, boundary: open}\nform: {degree: 1}\n"
+    "discretization: {reconstruction: centered, lie_form: skew}",
+    "mesh: {dim: 2, cells: 8, boundary: open, mapping: twisted_on_primal}\n"
+    "discretization: {reconstruction: centered, lie_form: skew}",
+    "mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {skew: weak}",
     "mesh: {dim: 2, cells: 8, boundary: open}\nvelocity: {field: deformation}",
     "mesh: {dim: 1, cells: [8], boundary: open}\nvelocity: {field: compressible}",
 ]
@@ -191,6 +195,9 @@ def configs_to_compare():
                             "form": {"degree": 1, "bundle": "cotangent"}, "velocity": {"field": "solid_body"}}),
         ("open_dual_hosted", {"mesh": {"dim": 2, "cells": 8, "boundary": "open", "mapping": "twisted_on_primal"},
                               "form": {"degree": 2}, "inflow": {"data": "zero"}}),
+        ("open_skew_strong", {"mesh": {"dim": 2, "cells": 8, "boundary": "open"}, "inflow": {"skew": "strong"},
+                              "velocity": {"field": "solid_body"},
+                              "discretization": {"reconstruction": "centered", "lie_form": "skew"}}),
         ("open_one_axis", {"mesh": {"dim": 3, "cells": 6, "boundary": ["open", "periodic", "periodic"]},
                            "form": {"degree": 1}, "inflow": {"data": "zero"},
                            "velocity": {"field": "compressible", "params": {"axis": 1}}}),

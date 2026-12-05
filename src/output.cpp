@@ -13,7 +13,8 @@ namespace advectiondec {
 const std::vector<std::string>& diagnostics_columns()
 {
     static const std::vector<std::string> names{"step",    "time", "dt",  "l1_error",   "l2_error",  "linf_error",
-                                                "l2_norm", "mass", "min", "max", "undershoot", "overshoot"};
+                                                "l2_norm", "mass", "min", "max", "undershoot", "overshoot",
+                                                "boundary_flux"};
     return names;
 }
 
@@ -46,7 +47,7 @@ void RunWriter::diagnostics(const DiagnosticsRow& row)
     auto v = [&](const std::optional<Real>& x) { return x ? *x : nan; };
     const Real values[] = {Real(row.step), row.time,    row.dt,       v(row.l1_error), v(row.l2_error),
                            v(row.linf_error), row.l2_norm, v(row.mass), v(row.min),     v(row.max),
-                           v(row.undershoot), v(row.overshoot)};
+                           v(row.undershoot), v(row.overshoot), v(row.boundary_flux)};
     const auto& names = diagnostics_columns();
     PetscViewer h5 = file_->viewer();
     ADV_PETSC(PetscViewerHDF5PushGroup(h5, "/diagnostics"));

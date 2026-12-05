@@ -8,6 +8,7 @@
 #include <petscsys.h>
 
 #include "advectiondec/config.hpp"
+#include "advectiondec/diagnostics.hpp"
 #include "advectiondec/problem.hpp"
 #include "advectiondec/solver.hpp"
 #include "advectiondec/stepper.hpp"
@@ -163,6 +164,86 @@ TEST(Time, SkewFormConverges)
     const Real r = std::log2(err(16) / err(32));
     PetscPrintf(PETSC_COMM_WORLD, "  rate skew 1-form midpoint %.2f\n", r);
     EXPECT_GT(r, 1.8);
+}
+
+namespace {
+
+// A scalar on an open 2D box with the skew form, exact inflow data.
+Config open_skew(PetscInt N, const char* field, const char* inflow)
+{
+    Config c = config(2, N, "centered");
+    const Config o = parse_config("mesh: {dim: 2, cells: " + std::to_string(N) + ", boundary: open}\ninflow: {skew: " +
+                                  inflow + "}");
+    c.mesh = o.mesh;
+    c.inflow = o.inflow;
+    c.velocity.field = field;
+    if (std::string(field) == "solid_body") c.velocity.params.clear();
+    else c.velocity.params["velocity"] = {1, -0.6};
+    c.discretization.lie_form = "skew";
+    c.time.method = "implicit_midpoint";
+    c.time.cfl = 0.5;
+    c.time.final_time = 0.25;
+    return c;
+}
+
+} // namespace
+
+TEST(Time, SkewFormOnAnOpenBoxChangesEnergyByTheBoundaryTerms)
+{
+    // With SAT inflow and implicit midpoint, the energy change of each step is
+    // dt times the boundary terms at the midpoint, to round-off.
+    for (const char* field : {"constant", "solid_body"}) {
+        const Config c = open_skew(16, field, "sat");
+        const Problem p = make_problem(c, PETSC_COMM_WORLD);
+        const Diagnostics diag(p, p.project(p.initial->initial()));
+        auto stepper = make_stepper("implicit_midpoint");
+        AdvectionRHS F(p, 0);
+        declib::Form u = p.project(p.initial->initial());
+        const Real dt = 1.0 / 64;
+        Real worst = 0;
+        for (int n = 0; n < 8; ++n) {
+            const Real e0 = 0.5 * std::pow(diag.compute(u, n, n * dt, dt).l2_norm, 2);
+            declib::Form mid = u.copy();
+            stepper->step(F, u, n * dt, dt);
+            const Real e1 = 0.5 * std::pow(diag.compute(u, n + 1, (n + 1) * dt, dt).l2_norm, 2);
+            mid.axpy(1, u).scale(0.5);
+            const auto rate = F.boundary_flux(mid, (n + 0.5) * dt);
+            ASSERT_TRUE(rate.has_value());
+            const Real err = std::abs((e1 - e0) / dt - *rate) / (e0 / dt);
+            worst = std::max(worst, err);
+            EXPECT_GT(std::abs(*rate), 1e-6 * e0) << field; // the boundary terms are not negligible here
+        }
+        PetscPrintf(PETSC_COMM_WORLD, "  skew SAT on an open box, %s: energy balance %.1e\n", field, worst);
+        EXPECT_LT(worst, 1e-11) << field;
+    }
+}
+
+TEST(Time, SkewFormConvergesOnAnOpenBox)
+{
+    // Second order for translation and rotation, SAT and strong inflow; strong
+    // inflow keeps the inflow vertices equal to the data.
+    for (const char* field : {"constant", "solid_body"})
+        for (const char* inflow : {"sat", "strong"}) {
+            auto err = [&](PetscInt N) {
+                const RunResult r = run(open_skew(N, field, inflow), PETSC_COMM_WORLD, false);
+                EXPECT_TRUE(r.last.boundary_flux.has_value());
+                return r.last.l2_error.value();
+            };
+            const Real e1 = err(16), e2 = err(32);
+            const Real r = std::log2(e1 / e2);
+            PetscPrintf(PETSC_COMM_WORLD, "  skew %s inflow, %s: errors %.3e %.3e rate %.2f\n", inflow, field, e1, e2,
+                        r);
+            EXPECT_GT(r, 1.8) << field << " " << inflow;
+        }
+    const Config c = open_skew(16, "constant", "strong");
+    const Problem p = make_problem(c, PETSC_COMM_WORLD);
+    const declib::Form u = advance(p, "ssprk33", 32);
+    declib::Form data = p.project(*p.initial->exact(*p.velocity, c.time.final_time));
+    const declib::Form X = p.velocity_form(0);
+    const auto S = declib::SkewLieDerivative::create(X, p.space, p.scheme, declib::SkewInflow::Strong);
+    data.axpy(-1, u);
+    VecPointwiseMult(data.global_vec(), data.global_vec(), S->inflow_cells().global_vec());
+    EXPECT_LT(data.norm_max(), 1e-12);
 }
 
 TEST(Time, ImplicitWenoConvergesOnNonsmoothData)

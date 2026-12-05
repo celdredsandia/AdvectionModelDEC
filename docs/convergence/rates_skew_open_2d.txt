@@ -1,0 +1,24 @@
+field-constant__skew-sat  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   7.691e-02      -
+         32x32  3.125e-02   1.940e-02   1.99
+         64x64  1.562e-02   4.866e-03   2.00
+       128x128  7.812e-03   1.218e-03   2.00
+field-constant__skew-strong  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   7.174e-02      -
+         32x32  3.125e-02   1.827e-02   1.97
+         64x64  1.562e-02   4.595e-03   1.99
+       128x128  7.812e-03   1.151e-03   2.00
+field-solid_body__skew-sat  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   9.463e-02      -
+         32x32  3.125e-02   2.393e-02   1.98
+         64x64  1.562e-02   6.025e-03   1.99
+       128x128  7.812e-03   1.508e-03   2.00
+field-solid_body__skew-strong  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   9.268e-02      -
+         32x32  3.125e-02   2.366e-02   1.97
+         64x64  1.562e-02   5.978e-03   1.98
+       128x128  7.812e-03   1.502e-03   1.99

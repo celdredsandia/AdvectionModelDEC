@@ -57,8 +57,9 @@ inner product :math:`\langle \alpha, M \alpha \rangle`, so
 :math:`L_X` in the continuum when :math:`L_X` is skew-adjoint in
 :math:`L^2`: for divergence-free :math:`X` on 0-forms and :math:`n`-forms,
 and for Killing fields (translations, rotations) on every degree. It needs
-``reconstruction: centered``, a steady divergence-free velocity, a scalar
-or trivial bundle and a periodic grid.
+``reconstruction: centered``, a steady divergence-free velocity and a scalar
+or trivial bundle. On open grids it is available for 0-forms (see
+:doc:`open-boundaries`).
 
 Diagnostics
 -----------

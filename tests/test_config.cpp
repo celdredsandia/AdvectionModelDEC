@@ -188,9 +188,21 @@ TEST(Config, OpenBoundaries)
                  ConfigError);
     // Dual-hosted forms are closed by boundary fluxes.
     EXPECT_NO_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: twisted_on_primal}"));
-    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\n"
+    // The skew form on open grids: primal-hosted 0-forms, SAT or strong inflow.
+    const Config sk = parse_config("mesh: {dim: 2, cells: 8, boundary: open}\n"
+                                   "discretization: {reconstruction: centered, lie_form: skew}");
+    EXPECT_EQ(sk.inflow.skew, "sat");
+    EXPECT_EQ(parse_config("mesh: {dim: 2, cells: 8, boundary: open}\ninflow: {skew: strong}\n"
+                           "discretization: {reconstruction: centered, lie_form: skew}")
+                  .inflow.skew,
+              "strong");
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nform: {degree: 1}\n"
                                     "discretization: {reconstruction: centered, lie_form: skew}"),
                  ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: twisted_on_primal}\n"
+                                    "discretization: {reconstruction: centered, lie_form: skew}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {skew: weak}"), ConfigError);
     // Tangent and cotangent bundles work on open grids, with solid_body too.
     EXPECT_NO_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nform: {bundle: tangent}\n"
                                        "velocity: {field: solid_body}"));
