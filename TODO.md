@@ -8,7 +8,7 @@ for straight and twisted k-forms α (k = 0..n, n = 1, 2, 3), built on [DecLib++]
 The solver is a C++ package on DecLib's C++ API; the workflow around it
 (configs, sweeps, batch runs, convergence studies, plotting) is Python.
 `README.md` lists what works now; this file lists what remains.
-Work is grouped into six milestones, in the order they
+Work is grouped into seven milestones, in the order they
 are expected to happen. Each item says how to know it is done. Update this
 file in the same pull request that finishes, starts or discovers an item.
 
@@ -281,13 +281,74 @@ Left:
   the box at the last face, which limits 1- and 2-forms to L2 order 3.5
   (L∞ 3) on open boxes; a fourth-order one-sided closure would restore
   4 in L2 (DecLib).
-- **Dual-hosted forms** on open grids need fluxes through their half
-  cells at the boundary, and tangent and cotangent fibers need the
-  velocity-gradient term there (DecLib's TODO); the skew form needs a
-  boundary term to stay skew-adjoint.
+- **Dual-hosted forms, tangent and cotangent fibers, and the skew form**
+  on open grids: Milestone 7.
 - **Inflow data for `deformation` and `compressible`**, whose flow maps are
   known only at whole periods, would need the flow map at all times (or
   time-integrated characteristics); only `zero` data is allowed for them now.
+
+## Milestone 7: Everything on open grids
+
+Lift the three open-grid rejections left by Milestone 6, smallest first.
+Each item is a DecLib PR that merges before its AdvectionModelDEC PR (CI
+builds DecLib main). An item is done when its checks pass in CI, its
+rejection is gone from both config readers (drift test), and
+`docs/user-guide/open-boundaries.rst`, `configuration.rst` and this file
+say so. Decided (Chris, 2026-12-05): the third-order WENO5 outflow closure
+is acceptable for all of it, and the skew form comes in both a SAT and a
+strong inflow version.
+
+- **Tangent and cotangent fibers** (DecLib, then here). Only
+  `VelocityGradient` refuses non-periodic axes; L_X of the fibers already
+  works with exterior values. Extend its cell-centre velocity proxy into
+  the ghost layer from the velocity form's exterior values (a second-order
+  one-sided difference where none are set) and drop the periodic check.
+  Here: drop the bundle rejection on open grids and restrict the
+  `solid_body` rejection to periodic grids. Done when a DecLib test shows
+  the gradient exact for an affine velocity on a bounded grid, ghost layer
+  included; `configs/convergence/bundles_open_2d.yaml` (open box, exact
+  inflow) gives the scalar orders for every bundle (WENO5 1-forms 3.5);
+  and `solid_body` rotation of vector and covector forms converges on an
+  open box.
+- **Dual-hosted forms** (DecLib, then here). `check_exterior` in DecLib's
+  `src/operators/derived.cpp` refuses them. A dual-hosted form's boundary
+  cells are cut in half, so the Lie derivative needs (1) exterior values
+  for the outer halves of cut cells, (2) the boundary fluxes as natural
+  boundary data (`Form::set_boundary_values`): inflow from the data,
+  outflow reconstructed one-sided from inside, (3) α's trace for the
+  i_X dα term (inflow from the `Trace` of the exact solution, outflow
+  extrapolated), (4) the dual stencil in `derive_exterior`, and (5) the
+  same terms in the linear part, so the Jacobian matches. DecLib tests
+  extend `tests/test_inflow.cpp` to dual-hosted forms. Here: drop the
+  mapping rejection and sweep `mesh.mapping` in `inflow_2d.yaml`. Done
+  when both mappings reach the same orders for every degree, the change
+  in total mass equals the time-integrated boundary flux to round-off,
+  and zero inflow empties the box for dual-hosted forms too.
+- **The skew form** (DecLib, then here). On an open grid the split form
+  must keep the boundary flux. With A the linear part of the centred L_X,
+  M the Hodge star, B the summation-by-parts boundary form
+  (M A + A†M = B, nonzero only on boundary cells) split as
+  B = B_out + B_in, and g the inflow data, provide both versions:
+  - *SAT:* L α = ½(A − M⁻¹A†M)α + ½M⁻¹(B_out α + B_in(2g − α)). Its
+    energy rate is the boundary flux plus a dissipative penalty
+    −½(α − g)ᵀ|B_in|(α − g).
+  - *Strong:* the inflow boundary unknowns are set to g at every stage
+    (identity rows in the SNES residual), and the rest evolve with
+    ½(A − M⁻¹A†M)α + ½M⁻¹B_out α.
+
+  DecLib: the centred `LieDerivative` exposes B on bounded grids for
+  primal-hosted scalar and trivial-bundle forms; a test checks
+  M A + A†M − B = 0 to round-off (the main risk: the centred closure at
+  boundary faces may need adjusting to satisfy it); a helper builds either
+  version from A, M, B and g. Here: allow `lie_form: skew` on open grids
+  (centred, steady, divergence-free, scalar or trivial, primal-hosted), a
+  new key `inflow.skew: sat | strong` (default `sat`, sweepable), and a
+  `boundary_flux` diagnostics column. Done when, with implicit midpoint,
+  the SAT version's energy change per step equals Δt times the boundary
+  terms at the midpoint to about 1e-12 relative; the strong version keeps
+  the inflow cells equal to the data and its energy grows by no more than
+  the data's inflow flux; and both converge at second order for
+  translation and solid-body rotation on an open box.
 
 ## Dependencies on DecLib
 
@@ -300,10 +361,11 @@ by `NonlinearOperator::attach()` (DecLib#22), and the Lie derivative of
 bundle-valued forms (DecLib#31), and inflow data on non-periodic grids
 (exterior values, DecLib#33). Open:
 
-- A fourth-order WENO5 closure at outflow faces, and inflow data for
-  dual-hosted forms (Milestone 6).
-- A higher-order fiber term for tangent and cotangent forms, and one on
-  non-periodic grids (DecLib's TODO).
+- A fourth-order WENO5 closure at outflow faces (Milestone 6).
+- `VelocityGradient` on non-periodic axes, inflow data for dual-hosted
+  forms, and the summation-by-parts boundary form of the centred Lie
+  derivative with SAT and strong skew operators (Milestone 7).
+- A higher-order fiber term for tangent and cotangent forms (DecLib's TODO).
 
 ## Open questions for Chris
 
