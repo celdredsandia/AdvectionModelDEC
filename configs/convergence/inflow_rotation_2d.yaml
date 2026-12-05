@@ -1,0 +1,27 @@
+# One revolution of solid-body rotation, on an open box with inflow data and
+# on a periodic box, for a Gaussian density whose tails cross the box edges.
+# The rotation field is not periodic: on a periodic box its gradient jumps at
+# the boundary, while on an open box the form leaves and re-enters with the
+# exact solution as inflow data. On the open box the centered, WENO3 and WENO5
+# reconstructions reach second order or better by 192 cells (the Gaussian
+# spans only a few cells on the coarse grids); on the periodic box the errors
+# stall. Upwind is still far from its order at 192 cells (0.3), so it is left
+# out.
+#
+#   advect-runs converge configs/convergence/inflow_rotation_2d.yaml -o runs/inflow_rotation_2d -j 4 --advect build/advect
+name: inflow_rotation_2d
+base:
+  mesh: {dim: 2}
+  form: {degree: 2, orientation: twisted}
+  velocity: {field: solid_body, representation: flux}
+  initial_condition: {profile: gaussian, params: {center: [0.5, 0.9], width: 0.08}}
+  time: {method: ssprk33, cfl: 0.4, final_time: 1.0}
+  output: {diagnostics_every: 1000}
+sweep:
+  mesh.boundary: [open, periodic]
+  discretization.reconstruction: [centered, weno3, weno5]
+convergence:
+  cells: [24, 48, 96, 192]
+  expected:
+    mesh.boundary: {open: 2}
+  tolerance: 0.25

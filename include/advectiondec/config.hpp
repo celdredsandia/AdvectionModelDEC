@@ -30,13 +30,29 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-/// @brief The grid: a periodic box \f$[o, o + L]\f$ with uniform cells.
+/// @brief The grid: a box \f$[o, o + L]\f$ with uniform cells, periodic or open per axis.
 struct MeshConfig {
     int dim = 1;                                  ///< Dimension, 1 to 3.
     std::vector<PetscInt> cells;                  ///< Cells per axis (one entry per axis).
     std::vector<Real> lengths;                    ///< Domain extent per axis; default 1.
     std::vector<Real> origin;                     ///< Low corner; default 0.
-    std::string mapping = "straight_on_primal";   ///< `straight_on_primal` or `twisted_on_primal`.
+    /// `periodic` or `open` per axis (default periodic). On an open axis the form enters
+    /// with the inflow data (see InflowConfig) and leaves freely.
+    std::vector<std::string> boundary;
+    /// `straight_on_primal` or `twisted_on_primal`. Defaults to straight_on_primal, except
+    /// twisted forms on open grids, which need twisted_on_primal (open grids need the form
+    /// hosted on the primal complex).
+    std::string mapping;
+
+    /// True if some axis is open.
+    [[nodiscard]] bool open() const;
+};
+
+/// @brief Data entering an open grid where the flow comes in.
+struct InflowConfig {
+    /// `exact` (the exact solution outside the box, at the time of each stage; needs a
+    /// velocity field whose flow map is known at all times) or `zero`.
+    std::string data = "exact";
 };
 
 /// @brief The advected form: a k-form, scalar or valued in a vector bundle.
@@ -126,6 +142,7 @@ struct RunOptions {
 struct Config {
     std::string name = "run"; ///< Run name.
     MeshConfig mesh;
+    InflowConfig inflow;
     FormConfig form;
     VelocityConfig velocity;
     InitialConditionConfig initial_condition;

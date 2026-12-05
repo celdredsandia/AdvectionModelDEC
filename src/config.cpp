@@ -58,6 +58,18 @@ void read_list(const YAML::Node& node, const char* key, const std::string& where
     }
 }
 
+void read_names(const YAML::Node& node, const char* key, const std::string& where, std::vector<std::string>& out)
+{
+    const auto v = node[key];
+    if (!v) return;
+    try {
+        if (v.IsSequence()) out = v.as<std::vector<std::string>>();
+        else out = {v.as<std::string>()};
+    } catch (const YAML::Exception&) {
+        fail(where + "." + key, "expected a name or a list of names");
+    }
+}
+
 Params read_params(const YAML::Node& node, const std::string& where)
 {
     Params p;
@@ -99,6 +111,11 @@ void validate(Config& c)
     if (static_cast<int>(m.origin.size()) != m.dim) fail("mesh.origin", "needs one entry per axis");
     for (auto L : m.lengths)
         if (!(L > 0)) fail("mesh.lengths", "must be positive");
+    if (m.boundary.empty()) m.boundary.assign(m.dim, "periodic");
+    if (static_cast<int>(m.boundary.size()) != m.dim) fail("mesh.boundary", "needs one entry per axis");
+    for (const auto& b : m.boundary) one_of(b, "mesh.boundary", {"periodic", "open"});
+    if (m.mapping.empty())
+        m.mapping = m.open() && c.form.orientation == "twisted" ? "twisted_on_primal" : "straight_on_primal";
     one_of(m.mapping, "mesh.mapping", {"straight_on_primal", "twisted_on_primal"});
 
     if (c.form.degree < 0 || c.form.degree > m.dim) fail("form.degree", "must be between 0 and mesh.dim");
@@ -120,6 +137,10 @@ void validate(Config& c)
         }
     }
 
+    if (m.open() && (c.form.orientation == "twisted") != (m.mapping == "twisted_on_primal"))
+        fail("mesh.mapping", "open boundaries need the form hosted on the primal complex: straight_on_primal for "
+                             "straight forms, twisted_on_primal for twisted forms");
+
     one_of(c.velocity.representation, "velocity.representation", {"flux", "vector"});
 
     one_of(c.discretization.reconstruction, "discretization.reconstruction", {"centered", "upwind", "weno3", "weno5"});
@@ -129,6 +150,7 @@ void validate(Config& c)
     one_of(c.discretization.lie_form, "discretization.lie_form", {"cartan", "skew"});
     if (c.discretization.lie_form == "skew" && c.discretization.reconstruction != "centered")
         fail("discretization.lie_form", "skew needs discretization.reconstruction: centered");
+    one_of(c.inflow.data, "inflow.data", {"exact", "zero"});
 
     if (!(c.time.final_time > 0)) fail("time.final_time", "must be positive");
     if (c.time.dt < 0) fail("time.dt", "must not be negative");
@@ -153,6 +175,14 @@ void validate(Config& c)
     const auto X = make_velocity(c.velocity, m.dim, m.lengths, m.origin);
     if (c.discretization.lie_form == "skew" && !(X->steady() && X->divergence_free()))
         fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field");
+    if (m.open()) {
+        if (c.discretization.lie_form == "skew") fail("discretization.lie_form", "skew needs periodic boundaries");
+        if (c.form.bundle == "tangent" || c.form.bundle == "cotangent")
+            fail("form.bundle", "tangent and cotangent bundles need periodic boundaries");
+        if (c.inflow.data == "exact" && !X->flow_known_at_all_times())
+            fail("inflow.data", "exact needs a velocity field whose flow map is known at all times (constant, "
+                                "solid_body, vortex); use zero");
+    }
     if (c.velocity.field == "solid_body" && (c.form.bundle == "tangent" || c.form.bundle == "cotangent"))
         fail("velocity.field", "solid_body is not periodic, and the jump of its gradient at the box boundary makes "
                                "tangent and cotangent advection unstable; use vortex");
@@ -178,6 +208,13 @@ std::string list(const std::vector<Real>& v)
 
 } // namespace
 
+bool MeshConfig::open() const
+{
+    for (const auto& b : boundary)
+        if (b == "open") return true;
+    return false;
+}
+
 Config parse_config(const std::string& yaml)
 {
     YAML::Node root;
@@ -188,19 +225,26 @@ Config parse_config(const std::string& yaml)
     }
     if (!root || root.IsNull()) throw ConfigError("config is empty");
     check_keys(root, "config",
-               {"name", "mesh", "form", "velocity", "initial_condition", "discretization", "time", "output", "run"});
+               {"name", "mesh", "inflow", "form", "velocity", "initial_condition", "discretization", "time", "output",
+                "run"});
     Config c;
     read(root, "name", "config", c.name);
 
     const auto mesh = root["mesh"];
     if (!mesh) fail("config", "missing 'mesh'");
-    check_keys(mesh, "mesh", {"dim", "cells", "lengths", "origin", "mapping"});
+    check_keys(mesh, "mesh", {"dim", "cells", "lengths", "origin", "boundary", "mapping"});
     read(mesh, "dim", "mesh", c.mesh.dim);
     read_list(mesh, "cells", "mesh", c.mesh.cells);
     read_list(mesh, "lengths", "mesh", c.mesh.lengths);
     read_list(mesh, "origin", "mesh", c.mesh.origin);
+    read_names(mesh, "boundary", "mesh", c.mesh.boundary);
     read(mesh, "mapping", "mesh", c.mesh.mapping);
     if (mesh["cells"] && mesh["cells"].IsScalar()) c.mesh.cells.assign(c.mesh.dim, c.mesh.cells.at(0));
+    if (mesh["boundary"] && mesh["boundary"].IsScalar()) c.mesh.boundary.assign(c.mesh.dim, c.mesh.boundary.at(0));
+    if (const auto in = root["inflow"]) {
+        check_keys(in, "inflow", {"data"});
+        read(in, "data", "inflow", c.inflow.data);
+    }
 
     if (const auto f = root["form"]) {
         check_keys(f, "form", {"degree", "orientation", "bundle", "rank", "fiber_orientation"});
@@ -304,7 +348,9 @@ std::string to_yaml(const Config& c)
     std::vector<Real> cells(c.mesh.cells.begin(), c.mesh.cells.end());
     s << "name: \"" << c.name << "\"\n";
     s << "mesh:\n  dim: " << c.mesh.dim << "\n  cells: " << list(cells) << "\n  lengths: " << list(c.mesh.lengths)
-      << "\n  origin: " << list(c.mesh.origin) << "\n  mapping: " << c.mesh.mapping << "\n";
+      << "\n  origin: " << list(c.mesh.origin) << "\n  boundary: [";
+    for (std::size_t a = 0; a < c.mesh.boundary.size(); ++a) s << (a ? ", " : "") << c.mesh.boundary[a];
+    s << "]\n  mapping: " << c.mesh.mapping << "\ninflow:\n  data: " << c.inflow.data << "\n";
     s << "form:\n  degree: " << c.form.degree << "\n  orientation: " << c.form.orientation
       << "\n  bundle: " << c.form.bundle << "\n  rank: " << c.form.rank
       << "\n  fiber_orientation: " << c.form.fiber_orientation << "\n";

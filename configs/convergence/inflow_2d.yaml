@@ -1,0 +1,27 @@
+# Observed orders on an open box: the sine profile enters through the inflow
+# faces with the exact solution as data and leaves through the outflow faces,
+# for every reconstruction, degree and orientation (the form is hosted on the
+# primal complex, so the mapping follows the orientation). The velocity is
+# oblique, so each axis has an inflow and an outflow face. CFL as in rates_2d.
+# At the last outflow face WENO5 has only its third-order substencil inside
+# the box: for 1- and 2-forms the error is O(h^3) in a strip one cell wide
+# along the outflow edges, so the L2 order tends to 3.5 (L-infinity to 3).
+#
+#   advect-runs converge configs/convergence/inflow_2d.yaml -o runs/inflow_2d -j 4 --advect build/advect
+name: inflow_2d
+base:
+  mesh: {dim: 2, boundary: open}
+  inflow: {data: exact}
+  velocity: {field: constant, representation: flux, params: {velocity: [1.0, -0.6]}}
+  initial_condition: {profile: sine}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.5}
+  output: {diagnostics_every: 1000}
+sweep:
+  discretization.reconstruction: [upwind, centered, weno3, weno5]
+  form.degree: [0, 1, 2]
+  form.orientation: [straight, twisted]
+convergence:
+  cells: [16, 32, 64, 128]
+  expected:
+    discretization.reconstruction: {upwind: 1, centered: 2, weno3: 3, weno5: 3.5}
+  tolerance: 0.25

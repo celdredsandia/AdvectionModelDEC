@@ -34,7 +34,9 @@ struct RunResult {
  * The PETSc options in `run.petsc_options` hold for the duration of the
  * call, except those already set (on the command line, for example).
  *
- * @param write_output Write the run directory (see output.hpp); false only computes the result.
+ * @param config       A validated config.
+ * @param comm         The communicator the run is distributed over.
+ * @param write_output Write the run directory (see %output.hpp); false only computes the result.
  */
 [[nodiscard]] RunResult run(const Config& config, MPI_Comm comm, bool write_output = true);
 

@@ -1,0 +1,82 @@
+Open boundaries
+===============
+
+``mesh.boundary`` makes axes open, one name for every axis or one per axis:
+
+.. code-block:: yaml
+
+   mesh: {dim: 2, cells: 64, boundary: open}   # or [open, periodic]
+   inflow: {data: exact}                       # or zero
+
+On an open axis the form leaves freely through the outflow faces and enters
+through the inflow faces with *inflow data*.
+
+Inflow data
+-----------
+
+The data are DecLib's *exterior values*: the de Rham projection of a
+continuous form onto the ghost-layer cells beyond each non-periodic
+boundary (and the outer halves of dual cells cut by it), stored beside the
+form and zero unless set. ``inflow.data`` chooses them:
+
+``exact``
+   The exact solution, set at the time of every Runge–Kutta stage, so
+   time-dependent data enter every stage. It needs a velocity whose flow
+   map is known at all times: ``constant``, ``solid_body`` or ``vortex``.
+``zero``
+   Nothing enters.
+
+The interior product reads exterior densities only on the upwind side of a
+face. At outflow faces it reconstructs from inside the box: WENO5 with its
+renormalized inner substencils (third order at the last face), WENO3 by
+one-sided linear extrapolation, upwind from the inner cell, and centered
+averages as everywhere else. The velocity interpolation reads the
+velocity's own exterior values on both sides, and DecLib's
+``LieDerivative`` derives those of :math:`\dd\alpha` from :math:`\alpha`'s,
+so both Cartan terms get inflow data. Applying :math:`L_X` is then affine
+in :math:`\alpha`; implicit methods use its linear part as the Jacobian.
+
+The grid gets one ghost layer more than the scheme's stencil.
+
+Scope
+-----
+
+* The form must live on the primal complex, so on open grids the mapping
+  defaults to ``twisted_on_primal`` for twisted forms (and stays
+  ``straight_on_primal`` for straight ones). A dual-hosted form needs
+  fluxes through its half cells at the boundary, which DecLib does not have
+  yet.
+* The skew form, and tangent and cotangent bundles, need periodic grids.
+* ``exact`` data are rejected for ``deformation`` and ``compressible``;
+  use ``zero``.
+* Mass and energy change by what crosses the boundary.
+
+Measured orders
+---------------
+
+A sine profile translated obliquely across an open box
+(``configs/convergence/inflow_2d.yaml``, SSPRK(10,4) at CFL 0.2, up to
+128²) converges at the periodic orders: upwind 0.92 to 0.94, centered 2.00
+to 2.01, WENO3 2.92 to 2.99, and WENO5 4.92 for 0-forms. For 1- and
+2-forms WENO5 reaches 3.51 to 3.53 in L2 and 3.01 in L∞: at the last
+outflow face only its third-order substencil fits inside the box, which
+leaves an :math:`O(h^3)` error in one strip of cells, and so an L2 order of
+3.5.
+
+.. figure:: ../convergence/rates_inflow_2d_l2.png
+   :alt: L2 error against cell size for the open-box translation study, one panel per
+         reconstruction, every degree and orientation, with reference slopes.
+
+   L2 errors of the open-box translation study.
+
+One revolution of ``solid_body`` rotation of a Gaussian density whose
+tails cross the box edges (``configs/convergence/inflow_rotation_2d.yaml``,
+up to 192²) converges on the open box (centered 1.86, WENO3 1.82, WENO5
+4.53), while on a periodic box, where the rotation field's gradient jumps
+at the boundary, the errors stall (centered 1.21, WENO3 1.15, WENO5 0.43).
+
+.. figure:: ../convergence/rates_inflow_rotation_2d_l2.png
+   :alt: L2 error against cell size for solid-body rotation on an open and on a periodic
+         box, for the centered, WENO3 and WENO5 reconstructions.
+
+   Solid-body rotation on an open box (with inflow data) and on a periodic box.

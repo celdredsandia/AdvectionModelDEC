@@ -32,7 +32,9 @@ for what the project does and `TODO.md` for the plan and what remains.
 | `configs/examples/` | Example run configs, each run as a CTest test |
 | `configs/sweeps/` | Example sweep files, generated and run by the pytest suite |
 | `configs/convergence/` | Convergence studies (every reconstruction, degree, orientation, dimension) |
+| `docs/` | Sphinx + Doxygen documentation (as in DecLib): user guide, configuration reference, C++ API; `docs/convergence/` holds study tables and plots |
 | `.github/workflows/ci.yml` | CI: PETSc cache, DecLib install, build, CTest, pytest |
+| `.github/workflows/docs.yml` | Docs: strict Sphinx build on every PR, GitHub Pages from `main` |
 
 ## Build and test
 
@@ -146,6 +148,14 @@ ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs pyth
   (identity, J⁻¹, Jᵀ) in `InitialCondition::exact`. Velocities used with
   tangent or cotangent fibers must be periodic and smooth (`solid_body` is
   rejected for them; use `vortex`).
+- **Open boundaries** (`mesh.boundary: open`) use DecLib's exterior values
+  (`Form::set_exterior_values`) as inflow data: the right-hand side sets
+  them at each stage's time from the exact solution (or zero) on a copy of
+  the stage value, and the velocity form carries its own. Only forms hosted
+  on the primal complex are supported (the mapping follows the orientation
+  on open grids); skew, tangent and cotangent fibers, and `exact` data for
+  flows without a known flow map, are rejected by both readers. What is
+  missing for the rest belongs in DecLib.
 
 ## Conventions
 
@@ -159,7 +169,12 @@ ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs pyth
 - Python: type hints, NumPy-style docstrings, no global state. The workflow
   package must import and run without DecLib, since it only touches files.
 - Describe what the code does now in the README, docs and comments. Plans
-  and remaining work belong in `TODO.md`.
+  and remaining work belong in `TODO.md`. A change to what users configure
+  or see updates its page under `docs/user-guide/` (a new config key also
+  goes in `docs/user-guide/configuration.rst`) in the same pull request.
+- Every declaration in `include/` gets a Doxygen comment; the docs build
+  (`make -C docs strict`, needs `doxygen` and `docs/requirements.txt`)
+  treats warnings as errors.
 
 ## Tests
 

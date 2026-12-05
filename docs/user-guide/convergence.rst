@@ -1,0 +1,95 @@
+Convergence studies
+===================
+
+Study files
+-----------
+
+A study file is a sweep file with a ``convergence`` block: each
+combination of the sweep is one study, run on a sequence of grids
+(``configs/convergence/rates_2d.yaml``):
+
+.. code-block:: yaml
+
+   name: rates_2d
+   base:
+     mesh: {dim: 2}
+     initial_condition: {profile: sine}
+     time: {method: ssprk104, cfl: 0.2, final_time: 0.5}
+   sweep:                                    # one study per combination
+     discretization.reconstruction: [upwind, centered, weno3, weno5]
+     form.degree: [0, 1, 2]
+     form.orientation: [straight, twisted]
+   convergence:
+     cells: [16, 32, 64, 128]                # or dt: [...] for fixed steps / temporal studies
+     reference: auto                         # exact where known, else the finest level
+     expected: {discretization.reconstruction: {upwind: 1, centered: 2, weno3: 3, weno5: 4}}
+     tolerance: 0.25
+
+``cells``, ``dt``
+   The levels: a cell count for every axis, or one list per level. Without
+   ``dt`` the levels run at the config's CFL number, so space and time are
+   refined together; a small fixed ``dt`` (one per level, or one for all)
+   makes the study spatial only; one ``cells`` entry with several ``dt``
+   makes it temporal (orders against :math:`\Delta t`).
+``reference``
+   ``exact`` measures errors against the exact solution (the C++
+   diagnostics), ``finest`` against the finest level (with
+   ``declib.post``'s restriction, for primal-hosted forms), and ``auto``
+   uses the exact solution where it is known.
+``expected``, ``tolerance``
+   The order each study should reach: a number, or a map from a swept key
+   to an order per label (the first key that matches wins). A study passes
+   if its L2 order between the two finest levels is at least the expected
+   order less the tolerance.
+
+Running a study
+---------------
+
+.. code-block:: bash
+
+   advect-runs converge configs/convergence/rates_2d.yaml -o runs/rates_2d -j 4 --advect build/advect
+   advect-runs converge configs/convergence/rates_2d.yaml -o runs/rates_2d --no-run   # analyze again
+   advect-runs plot runs/rates_2d --norm linf -o rates_linf.png
+
+``converge`` writes the runs, runs what is not complete, prints each
+study's errors and observed orders, writes ``convergence.h5`` and the plots
+``convergence_{l1,l2,linf}.png``, and exits with status 2 if a study falls
+short of its expected order.
+
+The studies
+-----------
+
+``configs/convergence/`` holds the studies; their tables and L2 plots are
+in ``docs/convergence/``. Each uses a constant diagonal velocity and
+SSPRK(10,4) at fixed CFL unless noted.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - Study
+     - Observed L2 orders between the two finest levels
+   * - ``rates_1d.yaml``, ``rates_2d.yaml``, ``rates_3d.yaml``
+     - Every reconstruction, degree and orientation, up to 128 cells in 1D
+       and 2D and 64 in 3D: upwind 0.89 to 0.95, centered 2.00, WENO3 2.86
+       to 2.99, WENO5 4.0 to 4.5.
+   * - ``bundles_2d.yaml``
+     - Trivial, tangent and cotangent 0-, 1- and 2-forms: the orders of
+       their scalar components.
+   * - ``bundles_vortex_2d.yaml``
+     - Tangent and cotangent forms in the non-affine part of a vortex, up
+       to 256²: second order.
+   * - ``inflow_2d.yaml``
+     - Translation across an open box: the periodic orders, except WENO5
+       3.5 for 1- and 2-forms (see :doc:`open-boundaries`).
+   * - ``inflow_rotation_2d.yaml``
+     - Solid-body rotation, open against periodic box (SSPRK(3,3)).
+
+.. figure:: ../convergence/rates_2d_l2.png
+   :alt: L2 error against cell size in 2D for every reconstruction, degree and
+         orientation, with reference slopes of orders 1 to 4.
+
+   L2 errors of ``rates_2d.yaml``.
+
+The orders are also checked by the test suite (see
+:doc:`../developer/testing`), so a change that lowers one fails the tests.

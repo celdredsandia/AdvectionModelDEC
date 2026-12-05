@@ -201,6 +201,22 @@ def test_bundles_reach_the_orders_of_their_components(advect, tmp_path):
     assert d["l2_error"][-1] == pytest.approx(np.hypot(d["l2_error_fiber0"][-1], d["l2_error_fiber1"][-1]))
 
 
+def test_orders_on_an_open_box(advect, tmp_path):
+    # Milestone 6's criterion: with the exact solution as inflow data, a translated profile
+    # converges on an open box at the periodic orders, except WENO5, whose third-order closure at
+    # the last outflow face limits 1- and 2-forms to L2 order 3.5 (an O(h^3) error in one strip of cells).
+    base = {"mesh": {"dim": 2, "boundary": "open"}, "initial_condition": {"profile": "sine"},
+            "velocity": {"params": {"velocity": [1.0, -0.6]}},
+            "time": {"method": "ssprk104", "cfl": 0.2, "final_time": 0.25}, "output": {"diagnostics_every": 1000}}
+    conv = converge(advect, tmp_path, base,
+                    {"discretization.reconstruction": ["centered", "weno5"], "form.degree": [0, 1, 2],
+                     "form.orientation": ["straight", "twisted"]}, [16, 32, 64])
+    assert len(conv.studies) == 12
+    for s in conv.studies:
+        r = s.labels["discretization.reconstruction"]
+        assert s.order("l2") >= {**EXPECTED, "weno5": 3.5}[r] - 0.25, s.name
+
+
 def test_errors_against_the_finest_level(advect, tmp_path):
     # The deformation field's exact solution is known only at whole periods: at t = 0.25 the
     # errors are measured against the finest level with declib.post (a straight 0-form is

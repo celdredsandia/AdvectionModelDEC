@@ -164,3 +164,36 @@ initial_condition:
     EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8}\nform: {bundle: tangent}\nvelocity: {field: solid_body}"),
                  ConfigError);
 }
+
+TEST(Config, OpenBoundaries)
+{
+    Config c = parse_config(minimal);
+    EXPECT_EQ(c.mesh.boundary, (std::vector<std::string>{"periodic", "periodic"}));
+    EXPECT_FALSE(c.mesh.open());
+    EXPECT_EQ(c.mesh.mapping, "straight_on_primal");
+    EXPECT_EQ(c.inflow.data, "exact");
+    // An open grid hosts the form on the primal complex, whatever its orientation.
+    c = parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nform: {orientation: twisted}");
+    EXPECT_EQ(c.mesh.boundary, (std::vector<std::string>{"open", "open"}));
+    EXPECT_TRUE(c.mesh.open());
+    EXPECT_EQ(c.mesh.mapping, "twisted_on_primal");
+    c = parse_config("mesh: {dim: 2, cells: 8, boundary: [periodic, open]}\nvelocity: {field: deformation}\n"
+                     "inflow: {data: zero}");
+    EXPECT_EQ(c.inflow.data, "zero");
+    EXPECT_EQ(to_yaml(parse_config(to_yaml(c))), to_yaml(c));
+
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: [open]}"), ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 1, cells: [8], boundary: closed}"), ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {data: periodic}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: twisted_on_primal}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\n"
+                                    "discretization: {reconstruction: centered, lie_form: skew}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nform: {bundle: tangent}\n"
+                                    "velocity: {field: vortex}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nvelocity: {field: deformation}"),
+                 ConfigError);
+}

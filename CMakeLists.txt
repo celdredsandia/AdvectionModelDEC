@@ -1,7 +1,16 @@
 cmake_minimum_required(VERSION 3.24)
 project(AdvectionModelDEC VERSION 0.1.0 LANGUAGES C CXX)
 
+option(ADVECTIONDEC_BUILD_LIBRARY "Build the solver library and advect (needs DecLib)" ON)
 option(ADVECTIONDEC_BUILD_TESTS "Build the C++ test suite" ON)
+option(ADVECTIONDEC_BUILD_DOCS "Build the Sphinx/Doxygen documentation" OFF)
+
+if(ADVECTIONDEC_BUILD_DOCS)
+  add_subdirectory(docs)
+endif()
+if(NOT ADVECTIONDEC_BUILD_LIBRARY)
+  return()
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

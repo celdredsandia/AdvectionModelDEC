@@ -280,3 +280,98 @@ TEST(Solver, VectorAndCovectorFormsConvergeInAVortex)
             EXPECT_GT(r, 1.8) << bundle << " k=" << k;
         }
 }
+
+namespace {
+
+// base() on a grid with every axis open (resolved by the reader, which picks
+// the primal-hosted mapping for the form's orientation).
+Config open_box(int dim, PetscInt N, int degree, const std::string& orientation, const std::string& data = "exact")
+{
+    Config c = base(dim, N);
+    std::string yaml = "mesh: {dim: " + std::to_string(dim) + ", cells: " + std::to_string(N) +
+                       ", boundary: open}\nform: {degree: " + std::to_string(degree) +
+                       ", orientation: " + orientation + "}\ninflow: {data: " + data + "}";
+    const Config o = parse_config(yaml);
+    c.mesh = o.mesh;
+    c.form = o.form;
+    c.inflow = o.inflow;
+    return c;
+}
+
+} // namespace
+
+TEST(Solver, TranslationConvergesOnAnOpenBox)
+{
+    // The sine profile enters through the inflow faces with the exact solution
+    // as data and leaves through the outflow faces: the periodic rates hold.
+    const std::pair<const char*, Real> schemes[] = {
+        {"upwind", 0.85}, {"centered", 1.85}, {"weno3", 2.5}, {"weno5", 2.7}};
+    for (int k : {0, 1})
+        for (const char* o : {"straight", "twisted"})
+            for (const auto& [recon, want] : schemes) {
+                Config c = open_box(1, 32, k, o);
+                c.discretization.reconstruction = recon;
+                const Real r = rate(c, 32);
+                report(c, r);
+                EXPECT_GT(r, want) << describe(c);
+            }
+    for (int k : {0, 1, 2})
+        for (const char* o : {"straight", "twisted"})
+            for (const char* rep : {"flux", "vector"}) {
+                Config c = open_box(2, 16, k, o);
+                c.velocity.params["velocity"] = {1, -0.6};
+                c.velocity.representation = rep;
+                c.discretization.reconstruction = "centered";
+                const Real r = rate(c, 16);
+                report(c, r);
+                EXPECT_GT(r, 1.85) << describe(c);
+            }
+}
+
+TEST(Solver, ZeroInflowEmptiesAnOpenBox)
+{
+    // A density leaves through the outflow face and nothing comes in; upwind
+    // stays monotone, so the box ends up empty to rounding.
+    for (const char* o : {"straight", "twisted"})
+        for (const char* recon : {"upwind", "weno5"}) {
+            Config c = open_box(1, 64, 1, o, "zero");
+            c.initial_condition.profile = recon == std::string("upwind") ? "box" : "gaussian";
+            c.initial_condition.params.clear();
+            c.discretization.reconstruction = recon;
+            c.time.final_time = 1.5;
+            const RunResult r = run(c, PETSC_COMM_WORLD, false);
+            ASSERT_TRUE(r.first.mass && r.last.mass);
+            EXPECT_GT(*r.first.mass, 0.05) << describe(c);
+            EXPECT_LT(std::abs(*r.last.mass), 1e-6 * *r.first.mass) << describe(c);
+            if (recon == std::string("upwind")) {
+                ASSERT_TRUE(r.last.undershoot && r.last.overshoot);
+                EXPECT_LT(*r.last.undershoot, 1e-12) << describe(c);
+                EXPECT_LT(*r.last.overshoot, 1e-12) << describe(c);
+            }
+        }
+}
+
+TEST(Solver, SolidBodyRotationConvergesOnAnOpenBox)
+{
+    // One revolution of a Gaussian whose tails cross the box boundary. With
+    // inflow data the jump of the rotation field's gradient across a periodic
+    // boundary is gone, and WENO5 beats its periodic error.
+    for (const char* rep : {"flux", "vector"}) {
+        Config c = open_box(2, 24, 2, "twisted");
+        c.velocity.field = "solid_body";
+        c.velocity.params.clear();
+        c.velocity.representation = rep;
+        c.initial_condition.profile = "gaussian";
+        c.initial_condition.params = {{"center", {0.5, 0.9}}, {"width", {0.08}}};
+        c.time.final_time = 1;
+        for (const auto& [recon, want] : {std::pair{"centered", 0.6}, std::pair{"weno5", 2.0}}) {
+            c.discretization.reconstruction = recon;
+            const Real r = rate(c, 24);
+            report(c, r);
+            EXPECT_GT(r, want) << describe(c);
+        }
+        Config p = c;
+        p.mesh = parse_config("mesh: {dim: 2, cells: 48}").mesh;
+        EXPECT_LT(l2_error(c, 48), l2_error(p, 48)) << describe(c);
+    }
+}

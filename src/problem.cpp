@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
+#include <string>
 
 namespace advectiondec {
 
@@ -41,9 +43,10 @@ void build_grid(Problem& p, MPI_Comm comm)
     typename declib::stag::Topology<Dim>::Options to;
     for (int a = 0; a < Dim; ++a) {
         to.cells[a] = m.cells[a];
-        to.boundary[a] = declib::stag::Boundary::Periodic;
+        to.boundary[a] = m.boundary[a] == "open" ? declib::stag::Boundary::Ghosted : declib::stag::Boundary::Periodic;
     }
-    to.stencil_width = std::max(1, p.scheme->stencil_width());
+    // On open grids the exterior values of d alpha need one ghost layer more than the scheme reads.
+    to.stencil_width = std::max(1, p.scheme->stencil_width()) + (m.open() ? 1 : 0);
     auto topo = declib::stag::Topology<Dim>::create(comm, to);
     typename declib::stag::UniformGeometry<Dim>::Options go;
     for (int a = 0; a < Dim; ++a) {
@@ -112,7 +115,20 @@ declib::Form Problem::velocity_form(Real t) const
         X->velocity(x, t, std::span<Real>(w, n));
         for (int a = 0; a < n; ++a) v[a] = w[a];
     };
-    return velocity_space->from_vector_field(u, velocity_kind, declib::Quadrature{6});
+    declib::Form f = velocity_space->from_vector_field(u, velocity_kind, declib::Quadrature{6});
+    if (open()) f.set_exterior_values(u, velocity_kind, declib::Quadrature{6});
+    return f;
+}
+
+void Problem::set_inflow(declib::Form& u, Real t) const
+{
+    if (config.inflow.data == "zero") {
+        u.clear_exterior_values();
+        return;
+    }
+    const auto omega = initial->exact(*velocity, t);
+    if (!omega) throw std::runtime_error("inflow data: the exact solution is not known at t = " + std::to_string(t));
+    u.set_exterior_values(*omega, components_kind(config.form.degree, dim), declib::Quadrature{6});
 }
 
 Real Problem::cfl_dt(Real t) const
@@ -124,7 +140,7 @@ Real Problem::cfl_dt(Real t) const
 }
 
 AdvectionRHS::AdvectionRHS(const Problem& problem, Real t0)
-    : problem_(problem), X_(problem.velocity_form(t0)), t_X_(t0)
+    : problem_(problem), X_(problem.velocity_form(t0)), t_X_(t0), w_(problem.space), wj_(problem.space)
 {
     if (problem.config.discretization.lie_form == "skew") {
         const declib::OpPtr L = declib::lie_derivative(X_, problem.space, problem.scheme);
@@ -140,7 +156,19 @@ void AdvectionRHS::set_time(Real t)
     if (problem_.velocity->steady() || t == t_X_) return;
     const declib::Form Xt = problem_.velocity_form(t);
     PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X_.global_vec()));
+    X_.set_exterior_values(Xt);
     t_X_ = t;
+}
+
+const declib::Form& AdvectionRHS::with_inflow(const declib::Form& u, Real t, declib::Form& w, Real& tw)
+{
+    if (!problem_.open()) return u;
+    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(u.global_vec(), w.global_vec()));
+    if (tw != t || !w.has_exterior_values()) {
+        problem_.set_inflow(w, t);
+        tw = t;
+    }
+    return w;
 }
 
 void AdvectionRHS::evaluate(const declib::Form& u, Real t, declib::Form& f)
@@ -149,18 +177,22 @@ void AdvectionRHS::evaluate(const declib::Form& u, Real t, declib::Form& f)
     if (A_)
         A_->apply(u, f);
     else
-        L_->apply(u, f);
+        L_->apply(with_inflow(u, t, w_, t_w_), f);
     f.scale(-1);
 }
 
 declib::OpPtr AdvectionRHS::jacobian(const declib::Form& u, Real t)
 {
     set_time(t);
-    return -1.0 * (A_ ? A_ : L_->jacobian(u));
+    return -1.0 * (A_ ? A_ : L_->jacobian(with_inflow(u, t, wj_, t_wj_)));
 }
 
 bool AdvectionRHS::linear() const { return A_ != nullptr || problem_.scheme->is_linear_in_form(); }
 
-bool AdvectionRHS::autonomous() const { return problem_.velocity->steady(); }
+bool AdvectionRHS::autonomous() const
+{
+    // Inflow data from the exact solution change with time.
+    return problem_.velocity->steady() && !(problem_.open() && problem_.config.inflow.data == "exact");
+}
 
 } // namespace advectiondec

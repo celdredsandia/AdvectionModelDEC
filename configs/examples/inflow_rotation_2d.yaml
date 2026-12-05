@@ -1,0 +1,12 @@
+# A density carried once around by solid-body rotation on an open box. The
+# Gaussian straddles the top edge: what leaves through the outflow faces comes
+# back in through the inflow faces, as inflow data from the exact solution.
+name: inflow_rotation_2d
+mesh: {dim: 2, cells: [48, 48], boundary: open}
+inflow: {data: exact}
+form: {degree: 2, orientation: twisted}
+velocity: {field: solid_body, representation: vector, params: {omega: 6.283185307179586}}
+initial_condition: {profile: gaussian, params: {center: [0.5, 0.9], width: 0.08}}
+discretization: {reconstruction: weno5}
+time: {method: ssprk33, cfl: 0.4, final_time: 1.0}
+output: {directory: runs/inflow_rotation_2d, diagnostics_every: 10, snapshots_every: 50}

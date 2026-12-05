@@ -4,8 +4,8 @@ Solves the advection equation
 
     ∂α/∂t + L_X α = 0
 
-for straight and twisted k-forms α on periodic structured grids in 1D, 2D
-and 3D, with discrete exterior calculus from
+for straight and twisted k-forms α on structured grids in 1D, 2D and 3D,
+periodic or open with inflow data, with discrete exterior calculus from
 [DecLib++](https://github.com/celdredsandia/DecLib). The solver is a C++
 library and an executable, `advect`, that runs one simulation from one YAML
 config. A Python package, `advectiondec_tools`, validates configs, expands
@@ -16,9 +16,9 @@ directories `advect` writes.
 
 - **Forms:** k-forms of every degree 0 ≤ k ≤ n, straight or twisted,
   with either orientation hosted on the primal grid (`straight_on_primal`
-  or `twisted_on_primal`), on uniform periodic `DMStag` grids; scalar, or
-  valued in a trivial, tangent or cotangent bundle (see "Bundle-valued
-  forms" below).
+  or `twisted_on_primal`), on uniform `DMStag` grids, periodic or open per
+  axis (see "Open boundaries" below); scalar, or valued in a trivial,
+  tangent or cotangent bundle (see "Bundle-valued forms" below).
 - **Velocity:** a twisted (n−1)-form (the flux i_X vol) or a straight
   vector-valued 0-form (the components X^b), built with DecLib's
   `FormSpace::from_vector_field`. Analytic fields: `constant`,
@@ -90,6 +90,12 @@ two finest levels: 128 cells in 1D and 2D, 64 in 3D): upwind 0.89 to 0.95,
 centered 2.00, WENO3 2.86 to 2.99, WENO5 4.0 to 4.5 (fourth-order time
 stepping). Plots and tables: [`docs/convergence/`](docs/convergence/).
 
+The documentation (user guide, configuration reference, C++ API) is in
+[`docs/`](docs/), built with Sphinx, Doxygen, Breathe and Exhale as
+DecLib's is: `pip install -r docs/requirements.txt`, then
+`make -C docs html` (needs `doxygen`). CI publishes it to GitHub Pages
+from `main`.
+
 [`TODO.md`](TODO.md) records the milestones and what remains.
 
 ### Bundle-valued forms
@@ -138,6 +144,50 @@ levels; tables and plots in [`docs/convergence/`](docs/convergence/)):
   WENO3 1.72 to 2.53 and upwind 0.73 to 0.80, both still approaching their
   orders, as the trivial bundle is (WENO3 1.87 to 2.61, upwind 0.78 to
   0.84).
+
+### Open boundaries
+
+`mesh.boundary` makes axes open (one name for every axis, or one per axis):
+
+```yaml
+mesh: {dim: 2, cells: 64, boundary: open}   # or [open, periodic]
+inflow: {data: exact}                       # or zero
+```
+
+On an open axis the form leaves freely through the outflow faces and
+enters through the inflow faces with *inflow data*: DecLib's exterior
+values, the de Rham projection of the exact solution onto the ghost cells
+beyond the boundary, set at the time of every Runge–Kutta stage (`exact`,
+for `constant`, `solid_body` and `vortex`, whose flow maps are known at
+all times), or nothing (`zero`). The interior product reads the data only
+on the upwind side of a face; outflow faces reconstruct from inside the
+box. The grid gets one ghost layer more than the scheme's stencil.
+
+Open grids need the form hosted on the primal complex, so the mapping
+defaults to `twisted_on_primal` for twisted forms there (and stays
+`straight_on_primal` otherwise). The skew form and tangent and cotangent
+fibers need periodic grids. Mass and energy change by what crosses the
+boundary.
+
+Observed L2 orders (tables and plots in [`docs/convergence/`](docs/convergence/)):
+
+- [`inflow_2d.yaml`](configs/convergence/inflow_2d.yaml), a sine profile
+  translated obliquely across an open box (SSPRK(10,4) at CFL 0.2, every
+  degree and orientation, up to 128²): upwind 0.92 to 0.94, centered 2.00
+  to 2.01 and WENO3 2.92 to 2.99, as on the periodic box; WENO5 4.92 for
+  0-forms and 3.51 to 3.53 for 1- and 2-forms, whose last outflow face
+  has only WENO5's third-order substencil inside the box (L∞ 3.01; an
+  O(h³) error in one strip of cells gives L2 order 3.5). WENO3's L∞ order
+  for 1- and 2-forms is 2.3 to 2.5, from its one-sided closure there.
+- [`inflow_rotation_2d.yaml`](configs/convergence/inflow_rotation_2d.yaml),
+  one revolution of `solid_body` rotation of a Gaussian density whose tails
+  cross the box edges, up to 192²: on the open box centered 1.86, WENO3
+  1.82 and WENO5 4.53 between the two finest levels; on the periodic box,
+  where the rotation field's gradient jumps at the boundary, the errors
+  stall (centered 1.21, WENO3 1.15, WENO5 0.43).
+
+[`configs/examples/inflow_rotation_2d.yaml`](configs/examples/inflow_rotation_2d.yaml)
+is the rotation example.
 
 ## Building
 
@@ -189,7 +239,7 @@ default filled in. A config:
 
 ```yaml
 name: rotate_density_2d
-mesh: {dim: 2, cells: [48, 48], lengths: [1, 1], mapping: straight_on_primal}
+mesh: {dim: 2, cells: [48, 48], lengths: [1, 1], boundary: periodic, mapping: straight_on_primal}
 form: {degree: 2, orientation: twisted}
 velocity: {field: solid_body, representation: vector, params: {omega: 6.283185307179586}}
 initial_condition: {profile: cosine_bell, params: {center: [0.5, 0.75], radius: 0.15}}
@@ -325,5 +375,6 @@ a `Study` has `h`, `dt`, `errors[norm]`, `orders(norm)`) and
 | `configs/sweeps/` | Example sweep files |
 | `configs/convergence/` | Convergence studies: every reconstruction, degree and orientation in 1D, 2D, 3D |
 | `python/` | `advectiondec_tools` and its tests |
+| `docs/` | Sphinx documentation; `docs/convergence/` holds the study tables and plots |
 | `TODO.md` | The plan and what remains |
 | `AGENTS.md` | Guidance for coding agents |
