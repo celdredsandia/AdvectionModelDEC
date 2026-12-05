@@ -72,11 +72,23 @@ struct FormConfig {
     std::string fiber_orientation = "straight";
 };
 
+/**
+ * @brief A prescribed density \f$\rho\f$ that weights the velocity: the run advects by
+ *        \f$F / \bar\rho\f$, with \f$F\f$ the de Rham flux of \f$\rho u\f$ and \f$\bar\rho\f$
+ *        the centered face average of \f$\rho\f$ (declib::DensityWeightedVelocity).
+ */
+struct DensityConfig {
+    std::string profile = "none"; ///< `none` (no weighting) or a profile name, see make_profile().
+    Params params;                ///< Profile parameters.
+};
+
 /// @brief The advecting velocity field.
 struct VelocityConfig {
     std::string field = "constant";      ///< Name in the velocity registry, see make_velocity().
     std::string representation = "flux"; ///< `flux` (twisted (n-1)-form) or `vector` (straight tangent 0-form).
     Params params;                       ///< Field parameters.
+    /// Density weighting; needs the `flux` representation and `discretization.lie_form: cartan`.
+    DensityConfig density;
 };
 
 /// @brief One fiber component of a bundle-valued initial condition: \f$f(x) \sum_I c_I\, dx^I\f$.
@@ -109,6 +121,17 @@ struct DiscretizationConfig {
     /// `cartan` (L_X = d i_X + i_X d, any reconstruction) or `skew` (the energy-conserving split form
     /// of the centered L_X, see AdvectionRHS; needs a steady, divergence-free velocity).
     std::string lie_form = "cartan";
+    /// How upwind and WENO reconstructions pick the side: `sign` (the upwind side), or a smooth blend of
+    /// both sides, `tanh` or `algebraic` (declib::UpwindSwitch). Ignored by `centered`.
+    std::string upwind_switch = "sign";
+    /// Velocity scale \f$\delta\f$ of a smooth switch, in the units of the velocity; must be positive for
+    /// `tanh` and `algebraic`.
+    Real switch_width = 0;
+    /// Fiber term of tangent and cotangent bundles: `gradient` (the velocity gradient at cell centers) or
+    /// `adjoint` (the adjoint of the transport term, declib::LieFiber::Adjoint: L_u does no work on u). `adjoint`
+    /// needs covector-valued twisted top-degree forms with straight fibers, the `vector` representation and a
+    /// periodic grid.
+    std::string fiber_term = "gradient";
 };
 
 /// @brief Time integration.

@@ -26,6 +26,7 @@ from typing import Any
 __all__ = [
     "Config",
     "ConfigError",
+    "DensityConfig",
     "DiscretizationConfig",
     "FiberComponentConfig",
     "FormConfig",
@@ -56,6 +57,8 @@ ORIENTATIONS = ("straight", "twisted")
 REPRESENTATIONS = ("flux", "vector")
 RECONSTRUCTIONS = ("centered", "upwind", "weno3", "weno5")
 LIE_FORMS = ("cartan", "skew")
+UPWIND_SWITCHES = ("sign", "tanh", "algebraic")
+FIBER_TERMS = ("gradient", "adjoint")
 VELOCITY_FIELDS = ("constant", "solid_body", "vortex", "deformation", "compressible")
 BUNDLES = ("scalar", "trivial", "tangent", "cotangent")
 PROFILES = ("sine", "gaussian", "cosine_bell", "box")
@@ -254,12 +257,25 @@ class FormConfig:
 
 
 @dataclass
+class DensityConfig:
+    """A prescribed density that weights the velocity: the run advects by ``F / rho_bar``.
+
+    ``F`` is the flux of ``rho u`` and ``rho_bar`` the centered face average of
+    ``rho``. ``profile: none`` turns the weighting off.
+    """
+
+    profile: str = "none"
+    params: Params = _field(default_factory=dict)
+
+
+@dataclass
 class VelocityConfig:
     """The advecting velocity field."""
 
     field: str = "constant"
     representation: str = "flux"
     params: Params = _field(default_factory=dict)
+    density: DensityConfig = _field(default_factory=DensityConfig)
 
 
 @dataclass
@@ -295,6 +311,9 @@ class DiscretizationConfig:
     weno_epsilon: float = 1.0
     velocity_order: int = 2
     lie_form: str = "cartan"
+    upwind_switch: str = "sign"
+    switch_width: float = 0.0
+    fiber_term: str = "gradient"
 
 
 @dataclass
@@ -397,12 +416,17 @@ class Config:
         if "fiber_orientation" in f:
             c.form.fiber_orientation = _string(f["fiber_orientation"], "form.fiber_orientation")
 
-        v = _mapping(root.get("velocity"), "velocity", ("field", "representation", "params"))
+        v = _mapping(root.get("velocity"), "velocity", ("field", "representation", "params", "density"))
         if "field" in v:
             c.velocity.field = _string(v["field"], "velocity.field")
         if "representation" in v:
             c.velocity.representation = _string(v["representation"], "velocity.representation")
         c.velocity.params = _params(v.get("params"), "velocity.params")
+        if "density" in v:
+            rho = _mapping(v["density"], "velocity.density", ("profile", "params"))
+            if "profile" in rho:
+                c.velocity.density.profile = _string(rho["profile"], "velocity.density.profile")
+            c.velocity.density.params = _params(rho.get("params"), "velocity.density.params")
 
         ic = _mapping(root.get("initial_condition"), "initial_condition",
                       ("profile", "params", "components", "fiber"))
@@ -432,7 +456,8 @@ class Config:
         dd = _mapping(
             root.get("discretization"),
             "discretization",
-            ("reconstruction", "weno_epsilon", "velocity_order", "lie_form"),
+            ("reconstruction", "weno_epsilon", "velocity_order", "lie_form", "upwind_switch", "switch_width",
+             "fiber_term"),
         )
         if "reconstruction" in dd:
             c.discretization.reconstruction = _string(dd["reconstruction"], "discretization.reconstruction")
@@ -442,6 +467,12 @@ class Config:
             c.discretization.velocity_order = _integer(dd["velocity_order"], "discretization.velocity_order")
         if "lie_form" in dd:
             c.discretization.lie_form = _string(dd["lie_form"], "discretization.lie_form")
+        if "upwind_switch" in dd:
+            c.discretization.upwind_switch = _string(dd["upwind_switch"], "discretization.upwind_switch")
+        if "switch_width" in dd:
+            c.discretization.switch_width = _number(dd["switch_width"], "discretization.switch_width")
+        if "fiber_term" in dd:
+            c.discretization.fiber_term = _string(dd["fiber_term"], "discretization.fiber_term")
 
         t = _mapping(root.get("time"), "time", ("method", "cfl", "scale_cfl_by_ssp", "dt", "final_time"))
         if "method" in t:
@@ -539,6 +570,31 @@ class Config:
         _one_of(d.lie_form, "discretization.lie_form", LIE_FORMS)
         if d.lie_form == "skew" and d.reconstruction != "centered":
             _fail("discretization.lie_form", "skew needs discretization.reconstruction: centered")
+        _one_of(d.upwind_switch, "discretization.upwind_switch", UPWIND_SWITCHES)
+        if d.switch_width < 0:
+            _fail("discretization.switch_width", "must not be negative")
+        if d.upwind_switch != "sign" and not d.switch_width > 0:
+            _fail("discretization.switch_width", "must be positive for a smooth upwind switch")
+        _one_of(d.fiber_term, "discretization.fiber_term", FIBER_TERMS)
+        if d.fiber_term == "adjoint":
+            if (f.bundle != "cotangent" or f.degree != m.dim or f.orientation != "twisted"
+                    or f.fiber_orientation != "straight"):
+                _fail("discretization.fiber_term", "adjoint needs a covector-valued twisted top-degree form "
+                                                   "(form.bundle: cotangent, form.degree: mesh.dim, form.orientation: "
+                                                   "twisted, straight fibers)")
+            if self.velocity.representation != "vector":
+                _fail("discretization.fiber_term", "adjoint needs velocity.representation: vector")
+            if m.open:
+                _fail("discretization.fiber_term", "adjoint needs a periodic grid")
+            if d.lie_form != "cartan":
+                _fail("discretization.fiber_term", "adjoint needs discretization.lie_form: cartan")
+        rho = self.velocity.density
+        if rho.profile != "none":
+            if self.velocity.representation != "flux":
+                _fail("velocity.density", "density weighting needs velocity.representation: flux")
+            if d.lie_form != "cartan":
+                _fail("velocity.density", "density weighting needs discretization.lie_form: cartan")
+            self._validate_profile(rho.profile, rho.params, "velocity.density")
         _one_of(self.inflow.data, "inflow.data", INFLOW_DATA)
         _one_of(self.inflow.skew, "inflow.skew", SKEW_INFLOW)
 
@@ -711,6 +767,7 @@ class Config:
                 "field": self.velocity.field,
                 "representation": self.velocity.representation,
                 "params": dict(self.velocity.params),
+                "density": {"profile": self.velocity.density.profile, "params": dict(self.velocity.density.params)},
             },
             "initial_condition": ic,
             "discretization": {
@@ -718,6 +775,9 @@ class Config:
                 "weno_epsilon": self.discretization.weno_epsilon,
                 "velocity_order": self.discretization.velocity_order,
                 "lie_form": self.discretization.lie_form,
+                "upwind_switch": self.discretization.upwind_switch,
+                "switch_width": self.discretization.switch_width,
+                "fiber_term": self.discretization.fiber_term,
             },
             "time": {
                 "method": self.time.method,

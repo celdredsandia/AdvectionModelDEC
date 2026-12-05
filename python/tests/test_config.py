@@ -118,6 +118,21 @@ INVALID = [
     "mesh: {dim: 1, cells: [8], boundary: open}\ninflow: {skew: weak}",
     "mesh: {dim: 2, cells: 8, boundary: open}\nvelocity: {field: deformation}",
     "mesh: {dim: 1, cells: [8], boundary: open}\nvelocity: {field: compressible}",
+    "mesh: {dim: 1, cells: [8]}\ndiscretization: {upwind_switch: smooth}",
+    "mesh: {dim: 1, cells: [8]}\ndiscretization: {upwind_switch: tanh}",
+    "mesh: {dim: 1, cells: [8]}\ndiscretization: {switch_width: -1}",
+    "mesh: {dim: 1, cells: [8]}\ndiscretization: {fiber_term: covariant}",
+    "mesh: {dim: 2, cells: 8}\nform: {degree: 1, bundle: cotangent}\nvelocity: {representation: vector}\n"
+    "discretization: {fiber_term: adjoint}",
+    "mesh: {dim: 2, cells: 8}\nform: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+    "discretization: {fiber_term: adjoint}",
+    "mesh: {dim: 2, cells: 8, boundary: open}\nform: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+    "velocity: {field: solid_body, representation: vector}\ndiscretization: {fiber_term: adjoint}",
+    "mesh: {dim: 1, cells: [8]}\nvelocity: {representation: vector, density: {profile: sine}}",
+    "mesh: {dim: 1, cells: [8]}\nvelocity: {density: {profile: ramp}}",
+    "mesh: {dim: 1, cells: [8]}\nvelocity: {density: {profile: sine, width: 1}}",
+    "mesh: {dim: 1, cells: [8]}\nvelocity: {density: {profile: sine, params: {offset: 2}}}\n"
+    "discretization: {reconstruction: centered, lie_form: skew}",
 ]
 
 
@@ -195,6 +210,16 @@ def configs_to_compare():
                             "form": {"degree": 1, "bundle": "cotangent"}, "velocity": {"field": "solid_body"}}),
         ("open_dual_hosted", {"mesh": {"dim": 2, "cells": 8, "boundary": "open", "mapping": "twisted_on_primal"},
                               "form": {"degree": 2}, "inflow": {"data": "zero"}}),
+        ("smooth_switch", {"mesh": {"dim": 1, "cells": [8]},
+                           "discretization": {"upwind_switch": "algebraic", "switch_width": 0.25}}),
+        ("adjoint_fiber", {"mesh": {"dim": 2, "cells": 8},
+                           "form": {"degree": 2, "orientation": "twisted", "bundle": "cotangent"},
+                           "velocity": {"field": "vortex", "representation": "vector"},
+                           "discretization": {"fiber_term": "adjoint", "upwind_switch": "tanh",
+                                              "switch_width": 0.05}}),
+        ("density_open", {"mesh": {"dim": 2, "cells": 8, "boundary": "open"},
+                          "velocity": {"field": "solid_body",
+                                       "density": {"profile": "sine", "params": {"offset": 2}}}}),
         ("open_skew_strong", {"mesh": {"dim": 2, "cells": 8, "boundary": "open"}, "inflow": {"skew": "strong"},
                               "velocity": {"field": "solid_body"},
                               "discretization": {"reconstruction": "centered", "lie_form": "skew"}}),

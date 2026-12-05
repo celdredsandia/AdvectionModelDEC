@@ -125,6 +125,17 @@ The run name (default ``run``).
    * - ``params``
      - field defaults
      - The field's parameters, each a number or a list of numbers.
+   * - ``density``
+     - ``{profile: none}``
+     - A prescribed density :math:`\rho` that weights the velocity:
+       ``profile`` (``none``, or a profile as in ``initial_condition``) and
+       ``params``. The run then advects by :math:`F / \bar\rho`, with
+       :math:`F` the flux of :math:`\rho u` and :math:`\bar\rho` the
+       centered average of :math:`\rho` on the two cells beside each face
+       (see :doc:`discretization`); :math:`\rho` must stay positive (for
+       example ``sine`` with ``offset: 2``). Needs ``representation: flux``
+       and ``lie_form: cartan``. It caps every reconstruction at second
+       order.
 
 ``initial_condition``
 ---------------------
@@ -182,6 +193,25 @@ The initial form is :math:`\alpha_0 = f(x) \sum_I c_I\, \dd x^I`.
      - ``cartan`` (:math:`\dd\, i_X + i_X \dd`, any reconstruction) or
        ``skew`` (the energy-conserving split form; needs ``centered`` and a
        steady, divergence-free velocity; on open grids, 0-forms only).
+   * - ``upwind_switch``
+     - ``sign``
+     - How ``upwind`` and WENO pick the side of a face: ``sign`` (the
+       upwind side), or a smooth blend of both sides, ``tanh``
+       (:math:`\theta = \tfrac12 (1 + \tanh(u/\delta))`) or ``algebraic``
+       (:math:`\theta = \tfrac12 (1 + u / \sqrt{u^2 + \delta^2})`). Ignored
+       by ``centered``.
+   * - ``switch_width``
+     - 0
+     - The velocity scale :math:`\delta` of a smooth switch, in the units of
+       the velocity; must be positive for ``tanh`` and ``algebraic``.
+   * - ``fiber_term``
+     - ``gradient``
+     - The fiber term of tangent and cotangent bundles: ``gradient`` (the
+       velocity gradient at cell centres) or ``adjoint`` (the adjoint of
+       the transport term, so that :math:`L_u` does no work on :math:`u`).
+       ``adjoint`` needs a covector-valued twisted top-degree form
+       (``form: {degree: <dim>, orientation: twisted, bundle: cotangent}``),
+       ``velocity.representation: vector`` and a periodic grid.
 
 ``time``
 --------

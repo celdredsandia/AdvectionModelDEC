@@ -41,6 +41,13 @@ tangent and cotangent bundles (its gradient jumps at the wrap; use
 one-sided stencils at the boundary, still exact for affine velocities, and
 ``solid_body`` is allowed.
 
+For covector-valued densities (``form: {degree: <dim>, orientation:
+twisted, bundle: cotangent}``) with ``velocity.representation: vector``,
+``discretization.fiber_term: adjoint`` builds the fiber term as the adjoint
+of the transport term instead (see :doc:`discretization`): the discrete
+:math:`L_u` then does no work on :math:`u`. It is second order too, and
+needs a periodic grid.
+
 Measured L2 orders: in translation (``configs/convergence/bundles_2d.yaml``)
 every bundle measures exactly the orders of its scalar components (upwind
 0.89, centered 2.00, WENO3 2.93 to 2.99, WENO5 4.25 to 4.28); in the

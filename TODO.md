@@ -361,6 +361,36 @@ Left:
   closure in DecLib (a boundary-modified energy norm, or boundary-adapted
   centred stencils).
 
+## Milestone 8: Scheme options
+
+Requested by Chris (2026-12-05): three options of DecLib's advection
+schemes (DecLib#41), exposed in the config.
+
+- [x] **Smooth upwind switch.** `discretization.upwind_switch: sign | tanh |
+  algebraic` with `discretization.switch_width` (the velocity scale δ):
+  upwind and WENO blend the reconstructions from both sides with a smooth
+  step θ(u) instead of picking a side by the sign of u. The order is kept
+  (1D translation, WENO5: 4.97 for every switch).
+- [x] **Adjoint fiber term.** `discretization.fiber_term: gradient |
+  adjoint`: for covector-valued twisted top-degree forms with straight
+  fibers and `velocity.representation: vector`, the fiber term is the
+  adjoint of the transport term, so L_u does no work on u for every
+  reconstruction. Periodic grids only. `schemes_vortex_2d.yaml` sweeps both
+  fiber terms and the three switches in a vortex.
+- [x] **Density-weighted velocity.** `velocity.density: {profile, params}`:
+  the velocity form becomes the flux F of ρu and the run advects by
+  F / ρ̄, with ρ̄ the centered face average of ρ (the density is a
+  prescribed profile, the recommended answer while Chris's choice is open).
+  Second order on periodic and open boxes (`density_2d.yaml`); the
+  second-order ρ̄ caps every reconstruction at two.
+
+Left:
+
+- The adjoint fiber term on open grids (DecLib: its transport term needs
+  the inflow closure in the adjoint).
+- A fourth-order face density for F / ρ̄ (DecLib's TODO), and the advected
+  density itself as ρ if Chris wants it.
+
 ## Dependencies on DecLib
 
 Things this project needs from DecLib are raised there rather than worked
@@ -372,7 +402,9 @@ by `NonlinearOperator::attach()` (DecLib#22), and the Lie derivative of
 bundle-valued forms (DecLib#31), inflow data on non-periodic grids
 (exterior values, DecLib#33), and `VelocityGradient` and dual-hosted forms
 on them (DecLib#37), and the skew form with SAT and strong inflow on open
-grids for 0-forms (`SkewLieDerivative`, DecLib#39). Open:
+grids for 0-forms (`SkewLieDerivative`, DecLib#39), and smooth upwind
+switches, the adjoint fiber term and density-weighted velocities
+(DecLib#41). Open:
 
 - A fourth-order WENO5 closure at outflow faces (Milestone 6).
 - A skew-form closure on open grids for k-forms, k ≥ 1 (Milestone 7).

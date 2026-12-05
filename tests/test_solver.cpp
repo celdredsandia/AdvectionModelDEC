@@ -454,3 +454,64 @@ TEST(Solver, ZeroInflowEmptiesAnOpenBoxOfDualHostedDensities)
         }
 }
 
+
+TEST(Solver, SmoothUpwindSwitchesKeepTheOrder)
+{
+    // A translation with a smooth switch: the blend of two fifth-order
+    // reconstructions, so WENO5 keeps its order.
+    for (const char* sw : {"sign", "tanh", "algebraic"}) {
+        Config c = base(1, 32);
+        c.discretization.reconstruction = "weno5";
+        c.discretization.upwind_switch = sw;
+        c.discretization.switch_width = std::string(sw) == "sign" ? 0 : 0.2;
+        c.time.method = "ssprk104";
+        c.time.cfl = 0.2;
+        const Real r = rate(c, 32);
+        PetscPrintf(PETSC_COMM_WORLD, "  rate weno5 upwind switch %-10s %.2f\n", sw, r);
+        EXPECT_GT(r, 4.3) << sw;
+    }
+}
+
+TEST(Solver, AdjointFiberTermConvergesInAVortex)
+{
+    // A covector-valued density in the smooth part of a vortex, with the
+    // fiber term from the velocity gradient and from the adjoint of the
+    // transport term: both converge at second order.
+    for (const char* fiber : {"gradient", "adjoint"}) {
+        Config c = base(2, 24);
+        c.velocity.field = "vortex";
+        c.velocity.params = {{"inner_radius", {0.1}}};
+        c.velocity.representation = "vector";
+        c.form.degree = 2;
+        c.form.orientation = "twisted";
+        c.form.bundle = "cotangent";
+        c.form.rank = 2;
+        c.initial_condition.profile = "gaussian";
+        c.initial_condition.params = {{"center", {0.5, 0.7}}, {"width", {0.12}}};
+        c.initial_condition.fiber = {{"gaussian", c.initial_condition.params, {}},
+                                     {"gaussian", {{"center", {0.52, 0.7}}, {"width", {0.11}}}, {}}};
+        c.discretization.reconstruction = "weno5";
+        c.discretization.fiber_term = fiber;
+        c.time.method = "ssprk104";
+        c.time.cfl = 0.2;
+        const Real r = rate(c, 24);
+        PetscPrintf(PETSC_COMM_WORLD, "  rate covector density, %-8s fiber term %.2f\n", fiber, r);
+        EXPECT_GT(r, 1.8) << fiber;
+    }
+}
+
+TEST(Solver, DensityWeightedVelocitiesConverge)
+{
+    // X = F / rho_bar approximates u at second order, so every scheme
+    // converges at second order with a varying density; also on an open box.
+    for (const char* recon : {"centered", "weno5"})
+        for (bool open : {false, true}) {
+            Config c = open ? open_box(2, 24, 0, "straight") : base(2, 24);
+            c.velocity.density.profile = "sine";
+            c.velocity.density.params = {{"offset", {2}}};
+            c.discretization.reconstruction = recon;
+            const Real r = rate(c, 24);
+            PetscPrintf(PETSC_COMM_WORLD, "  rate F/rho_bar %-8s %-8s %.2f\n", recon, open ? "open" : "periodic", r);
+            EXPECT_GT(r, 1.8) << recon << (open ? " open" : " periodic");
+        }
+}

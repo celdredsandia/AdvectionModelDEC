@@ -95,6 +95,17 @@ SSPRK(10,4) at fixed CFL unless noted.
    * - ``skew_open_2d.yaml``
      - The skew form of a scalar on an open box, translated and rotated,
        SAT and strong inflow (implicit midpoint): 1.99 to 2.00.
+   * - ``density_2d.yaml``
+     - Density-weighted velocities (``velocity.density``) for 0-, 1- and
+       2-forms on a periodic and an open box, up to 256²: upwind 0.98,
+       every other reconstruction 2.0 (WENO5 1.94 to 2.00 on the open box,
+       centered 1-forms 1.77), since F/rho_bar is a second-order velocity.
+   * - ``schemes_vortex_2d.yaml``
+     - A covector-valued density in the non-affine part of a vortex, both
+       fiber terms (``discretization.fiber_term``) and all three upwind
+       switches (width 0.05), up to 256²: upwind 0.76, centered 1.97 to
+       1.98, WENO3 1.85 to 1.88, WENO5 2.06 to 2.12. The smooth switches
+       change the errors by under 1%.
 
 .. figure:: ../convergence/rates_2d_l2.png
    :alt: L2 error against cell size in 2D for every reconstruction, degree and

@@ -1,0 +1,32 @@
+# A covector-valued density (a twisted 2-form with straight cotangent fibers, such as a momentum
+# density) in the smooth, non-affine part of a vortex, with the two fiber terms of L_X
+# (discretization.fiber_term: the velocity gradient, or the adjoint of the transport term, which
+# does no work on the velocity) and the three upwind switches (the sign, or a smooth tanh or
+# algebraic blend of both sides of width 0.05). Both fiber terms are second order, so every
+# reconstruction but upwind is second order, as in bundles_vortex_2d; the smooth switches keep
+# the order of the sign switch.
+#
+#   advect-runs converge configs/convergence/schemes_vortex_2d.yaml -o runs/schemes_vortex_2d -j 4 \
+#     --advect build/advect
+name: schemes_vortex_2d
+base:
+  mesh: {dim: 2}
+  form: {degree: 2, orientation: twisted, bundle: cotangent}
+  velocity: {field: vortex, representation: vector, params: {inner_radius: 0.1, outer_radius: 0.45}}
+  initial_condition:
+    profile: gaussian
+    fiber:
+      - {params: {center: [0.5, 0.7], width: 0.12}}
+      - {params: {center: [0.52, 0.7], width: 0.11}}
+  discretization: {switch_width: 0.05}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  discretization.fiber_term: [gradient, adjoint]
+  discretization.upwind_switch: [sign, tanh, algebraic]
+  discretization.reconstruction: [upwind, centered, weno3, weno5]
+convergence:
+  cells: [32, 64, 128, 256]
+  expected:
+    discretization.reconstruction: {upwind: 1, centered: 2, weno3: 2, weno5: 2}
+  tolerance: 0.3

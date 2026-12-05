@@ -83,6 +83,10 @@ Problem make_problem(const Config& config, MPI_Comm comm)
     so.reconstruction = reconstruction_of(config.discretization.reconstruction);
     so.weno_epsilon = config.discretization.weno_epsilon;
     so.velocity_order = config.discretization.velocity_order;
+    so.upwind_switch = config.discretization.upwind_switch == "tanh"        ? declib::UpwindSwitch::Tanh
+                       : config.discretization.upwind_switch == "algebraic" ? declib::UpwindSwitch::Algebraic
+                                                                            : declib::UpwindSwitch::Sign;
+    so.switch_width = config.discretization.switch_width;
     p.scheme = declib::ExtrusionScheme::create(so);
     switch (p.dim) {
     case 1: build_grid<1>(p, comm); break;
@@ -101,6 +105,11 @@ Problem make_problem(const Config& config, MPI_Comm comm)
     p.initial = make_initial_condition(config.initial_condition, config.form, n, config.mesh.lengths,
                                        config.mesh.origin);
     p.rank = p.space->type().bundle.rank();
+    if (config.velocity.density.profile != "none") {
+        p.density = make_profile(config.velocity.density.profile, config.velocity.density.params, n,
+                                 config.mesh.lengths, config.mesh.origin, "velocity.density");
+        p.density_space = p.manifold->space(n, declib::Orientation::Twisted);
+    }
     return p;
 }
 
@@ -112,15 +121,28 @@ declib::Form Problem::project(const declib::FormFunction& omega) const
 declib::Form Problem::velocity_form(Real t) const
 {
     const VelocityField* X = velocity.get();
+    const Profile* rho = density.get();
     const int n = dim;
-    auto u = [X, t, n](std::span<const Real> x, std::span<declib::Scalar> v) {
+    // u, or rho u with a density (the mass flux).
+    auto u = [X, rho, t, n](std::span<const Real> x, std::span<declib::Scalar> v) {
         Real w[3];
         X->velocity(x, t, std::span<Real>(w, n));
-        for (int a = 0; a < n; ++a) v[a] = w[a];
+        const Real r = rho ? (*rho)(x) : Real(1);
+        for (int a = 0; a < n; ++a) v[a] = r * w[a];
     };
     declib::Form f = velocity_space->from_vector_field(u, velocity_kind, declib::Quadrature{6});
     if (open()) f.set_exterior_values(u, velocity_kind, declib::Quadrature{6});
     return f;
+}
+
+declib::Form Problem::density_form() const
+{
+    if (!density) throw std::logic_error("Problem::density_form: no velocity.density configured");
+    const Profile* rho = density.get();
+    auto f = [rho](std::span<const Real> x, std::span<declib::Scalar> v) { v[0] = (*rho)(x); };
+    declib::Form r = density_space->from_function(f, declib::Quadrature{6});
+    if (open()) r.set_exterior_values(f, declib::Quadrature{6});
+    return r;
 }
 
 void Problem::set_inflow(declib::Form& u, Real t) const
@@ -157,7 +179,13 @@ AdvectionRHS::AdvectionRHS(const Problem& problem, Real t0)
                                                problem.config.inflow.skew == "strong" ? declib::SkewInflow::Strong
                                                                                        : declib::SkewInflow::Sat);
     } else {
-        L_ = declib::LieDerivative::create(X_, problem.space, problem.scheme);
+        declib::LieOptions o;
+        if (problem.config.discretization.fiber_term == "adjoint") o.fiber = declib::LieFiber::Adjoint;
+        if (problem.density) {
+            rho_.emplace(problem.density_form());
+            o.density = &*rho_;
+        }
+        L_ = declib::LieDerivative::create(X_, problem.space, problem.scheme, o);
     }
 }
 
