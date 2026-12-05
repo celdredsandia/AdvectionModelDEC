@@ -66,7 +66,12 @@ Adjoint fiber term (``fiber_term: adjoint``)
    :math:`\langle L_u m, u \rangle = 0` to round-off for every
    reconstruction: the discrete Lie derivative does no work on the
    velocity, as in the continuum. Both fiber terms are second order in a
-   vortex (``schemes_vortex_2d``, :doc:`convergence`). Periodic grids only.
+   vortex (``schemes_vortex_2d``, :doc:`convergence`). On open grids the
+   exterior values of :math:`u` and :math:`m` (the inflow data) enter both
+   :math:`\dd\, i_u m` and :math:`K_m^\dagger u`, so the term does no work
+   when the data vanish and otherwise only the work of the boundary data;
+   it needs the form on the primal complex and ``velocity_order: 2``
+   (``adjoint_open_2d``).
 
 Density-weighted velocity (``velocity.density``)
    With a prescribed density :math:`\rho`, the velocity form is the mass
@@ -79,6 +84,24 @@ Density-weighted velocity (``velocity.density``)
    every reconstruction at second order (``density_2d``,
    :doc:`convergence`); on open grids the inflow data of :math:`F` and
    :math:`\rho` give the exterior values of :math:`X`.
+
+   ``density_order: 4`` takes :math:`\bar\rho` as the fourth-order face
+   average of the four cells along the normal (one-sided next to an open
+   boundary, reading the exterior cells from the inflow data) and corrects
+   the quotient of face averages,
+   :math:`X = \big(F - \tfrac{1}{48} \sum_c \Delta_c \bar\rho\, \Delta_c (F / \bar\rho)\big) / \bar\rho`
+   with :math:`\Delta_c` the difference across the face along each
+   tangential axis, so that :math:`X` is the face average of :math:`u` to
+   fourth order. With ``velocity_order: 4`` WENO5 then reaches fourth order
+   (``density4_2d``). It needs a uniform grid.
+
+   ``density: {profile: advected}`` makes :math:`\rho` the advected form
+   itself, so the transport is nonlinear: :math:`L_{F / \bar\rho(\rho)} \rho`.
+   :math:`F` is still prescribed, as the flux of the exact density times
+   :math:`u`. The implicit stages use the derivative through
+   :math:`\bar\rho` (exact for ``centered``, Jacobian-free otherwise),
+   and with the second-order :math:`\bar\rho` the centered scheme
+   reproduces :math:`\dd F` exactly (``advected_density_2d``).
 
 The energy-conserving split form
 --------------------------------

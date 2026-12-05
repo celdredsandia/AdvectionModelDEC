@@ -62,8 +62,8 @@ One run
    form when the field is time-dependent and setting the inflow data of
    each stage on open grids.
 #. :cpp:func:`advectiondec::make_stepper` builds the integrator; implicit
-   ones solve their stages with a PETSc ``SNES`` through
-   ``NonlinearOperator::attach()``.
+   ones solve their stages with DecLib's ``NonlinearSolver`` on a
+   ``NonlinearProblem``.
 #. :cpp:class:`advectiondec::Diagnostics` computes each row, and
    :cpp:class:`advectiondec::RunWriter` appends rows and snapshots to
    ``run.h5`` and marks the run complete.

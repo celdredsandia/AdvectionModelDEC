@@ -1,0 +1,14 @@
+# Self-consistent density transport across an open box: the advected form is the density rho
+# itself (velocity.density: advected), carried by F / rho_bar(rho) with F the mass flux of the
+# exact density times the velocity and rho_bar its fourth-order face average.
+name: advected_density_2d
+mesh: {dim: 2, cells: [32, 32], boundary: open}
+form: {degree: 2, orientation: twisted}
+velocity:
+  field: constant
+  params: {velocity: [1, 0.5]}
+  density: {profile: advected}
+initial_condition: {profile: sine, params: {offset: 2}}
+discretization: {reconstruction: weno5, velocity_order: 4, density_order: 4}
+time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+output: {directory: runs/advected_density_2d, diagnostics_every: 5}

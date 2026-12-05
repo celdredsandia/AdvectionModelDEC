@@ -62,15 +62,16 @@ Diagonally implicit Runge–Kutta methods
 ``sdirk3``
    Crouzeix's A-stable two-stage method, order 3.
 
-Each stage is solved with a PETSc ``SNES`` attached through DecLib's
-``NonlinearOperator::attach()``; its options carry the prefix ``time_``
+Each stage solves :math:`\alpha + \Delta t\, a_{ii} L_X \alpha = b` with
+DecLib's ``NonlinearSolver`` (a PETSc ``SNES``) on a ``NonlinearProblem``;
+its options carry the prefix ``time_``
 (``-time_snes_monitor``, ``-time_ksp_type``, ``-time_pc_type``, ...), on the
 command line or in ``run.petsc_options``.
 
 * For a linear right-hand side (centered, upwind, skew) a stage is one
   Krylov solve with the assembled matrix :math:`I - \Delta t\, a_{ii} J`,
   to a relative tolerance of :math:`10^{-12}`.
-* For WENO it is Jacobian-free Newton–Krylov: the Krylov solver applies
+* For WENO or an advected density it is Jacobian-free Newton–Krylov: the Krylov solver applies
   the exact Jacobian by finite differences and is preconditioned with the
   frozen-reconstruction linearization. ``-time_snes_mf_operator 0`` runs a
   plain Picard iteration with that linearization instead.

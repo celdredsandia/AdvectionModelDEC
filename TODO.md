@@ -384,12 +384,26 @@ schemes (DecLib#41), exposed in the config.
   Second order on periodic and open boxes (`density_2d.yaml`); the
   second-order ρ̄ caps every reconstruction at two.
 
-Left:
+Follow-ups (Chris, 2026-12-05; DecLib#44): Chris chose both densities,
+prescribed first, and asked for a fourth-order face density and the
+adjoint fiber term on open grids.
 
-- The adjoint fiber term on open grids (DecLib: its transport term needs
-  the inflow closure in the adjoint).
-- A fourth-order face density for F / ρ̄ (DecLib's TODO), and the advected
-  density itself as ρ if Chris wants it.
+- [x] **Adjoint fiber term on open grids.** The exterior values of u and
+  m enter both the transport term and its adjoint, so with zero data L_u
+  does no work on u. Needs the form on the primal complex and
+  `velocity_order: 2` (`adjoint_open_2d.yaml`).
+- [x] **Fourth-order face density.** `discretization.density_order: 2 | 4`:
+  ρ̄ from the four cells along the normal and F / ρ̄ corrected to the face
+  average of u at fourth order. With `velocity_order: 4` WENO5 reaches
+  fourth order on a periodic box and on an open box for 0-forms; 1- and
+  2-forms on the open box are third order at the outflow, with or without
+  a density (`density4_2d.yaml`).
+- [x] **Advected density.** `velocity.density: {profile: advected}`: ρ is
+  the advected twisted top-degree form itself, transported by
+  F / ρ̄(ρ), with F built from the exact density. Nonlinear, so implicit
+  stages use Newton (`advected_density_2d.yaml`).
+- [x] The stepper moved to DecLib's `NonlinearProblem`/`NonlinearSolver`
+  (DecLib main removed `SnesResidual`).
 
 ## Dependencies on DecLib
 

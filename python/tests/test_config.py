@@ -126,8 +126,21 @@ INVALID = [
     "discretization: {fiber_term: adjoint}",
     "mesh: {dim: 2, cells: 8}\nform: {degree: 2, orientation: twisted, bundle: cotangent}\n"
     "discretization: {fiber_term: adjoint}",
-    "mesh: {dim: 2, cells: 8, boundary: open}\nform: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+    "mesh: {dim: 2, cells: 8, boundary: open, mapping: straight_on_primal}\n"
+    "form: {degree: 2, orientation: twisted, bundle: cotangent}\n"
     "velocity: {field: solid_body, representation: vector}\ndiscretization: {fiber_term: adjoint}",
+    "mesh: {dim: 2, cells: 8, boundary: open}\nform: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+    "velocity: {field: solid_body, representation: vector}\ndiscretization: {fiber_term: adjoint, velocity_order: 4}",
+    "mesh: {dim: 1, cells: [8]}\ndiscretization: {density_order: 3}",
+    "mesh: {dim: 2, cells: 8, boundary: open, mapping: straight_on_primal}\n"
+    "velocity: {field: solid_body, density: {profile: sine, params: {offset: 2}}}\ndiscretization: {density_order: 4}",
+    "mesh: {dim: 2, cells: 8}\nvelocity: {density: {profile: advected}}",
+    "mesh: {dim: 2, cells: 8}\nform: {degree: 2, orientation: twisted}\n"
+    "velocity: {density: {profile: advected, params: {offset: 2}}}",
+    "mesh: {dim: 2, cells: 8}\nform: {degree: 2, orientation: twisted}\n"
+    "velocity: {field: deformation, density: {profile: advected}}",
+    "mesh: {dim: 2, cells: 8, boundary: open, mapping: straight_on_primal}\nform: {degree: 2, orientation: twisted}\n"
+    "velocity: {density: {profile: advected}}",
     "mesh: {dim: 1, cells: [8]}\nvelocity: {representation: vector, density: {profile: sine}}",
     "mesh: {dim: 1, cells: [8]}\nvelocity: {density: {profile: ramp}}",
     "mesh: {dim: 1, cells: [8]}\nvelocity: {density: {profile: sine, width: 1}}",
@@ -217,6 +230,18 @@ def configs_to_compare():
                            "velocity": {"field": "vortex", "representation": "vector"},
                            "discretization": {"fiber_term": "adjoint", "upwind_switch": "tanh",
                                               "switch_width": 0.05}}),
+        ("adjoint_open", {"mesh": {"dim": 2, "cells": 8, "boundary": "open"},
+                          "form": {"degree": 2, "orientation": "twisted", "bundle": "cotangent"},
+                          "velocity": {"field": "solid_body", "representation": "vector"},
+                          "discretization": {"fiber_term": "adjoint"}}),
+        ("density_fourth_order", {"mesh": {"dim": 2, "cells": 8},
+                                  "velocity": {"density": {"profile": "sine", "params": {"offset": 2}}},
+                                  "discretization": {"density_order": 4, "velocity_order": 4}}),
+        ("advected_density", {"mesh": {"dim": 2, "cells": 8, "boundary": "open"},
+                              "form": {"degree": 2, "orientation": "twisted"},
+                              "initial_condition": {"params": {"offset": 2}},
+                              "velocity": {"density": {"profile": "advected"}},
+                              "discretization": {"density_order": 4}}),
         ("density_open", {"mesh": {"dim": 2, "cells": 8, "boundary": "open"},
                           "velocity": {"field": "solid_body",
                                        "density": {"profile": "sine", "params": {"offset": 2}}}}),

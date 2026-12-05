@@ -162,17 +162,37 @@ void validate(Config& c)
                                                   "fibers)");
             if (c.velocity.representation != "vector")
                 fail("discretization.fiber_term", "adjoint needs velocity.representation: vector");
-            if (m.open()) fail("discretization.fiber_term", "adjoint needs a periodic grid");
+            if (m.open() && m.mapping != "twisted_on_primal")
+                fail("discretization.fiber_term", "adjoint on open grids needs the form on the primal complex "
+                                                  "(mesh.mapping: twisted_on_primal, the default)");
+            if (m.open() && d.velocity_order != 2)
+                fail("discretization.fiber_term", "adjoint on open grids needs discretization.velocity_order: 2");
             if (d.lie_form != "cartan") fail("discretization.fiber_term", "adjoint needs discretization.lie_form: cartan");
         }
     }
+    const int dord = c.discretization.density_order;
+    if (dord != 2 && dord != 4) fail("discretization.density_order", "must be 2 or 4");
     if (c.velocity.density.profile != "none") {
         if (c.velocity.representation != "flux")
             fail("velocity.density", "density weighting needs velocity.representation: flux");
         if (c.discretization.lie_form != "cartan")
             fail("velocity.density", "density weighting needs discretization.lie_form: cartan");
-        (void)make_profile(c.velocity.density.profile, c.velocity.density.params, m.dim, m.lengths, m.origin,
-                           "velocity.density");
+        if (c.velocity.density.profile == "advected") {
+            const auto& f = c.form;
+            if (f.degree != m.dim || f.orientation != "twisted" || f.bundle != "scalar")
+                fail("velocity.density", "advected needs a scalar twisted top-degree form (the density)");
+            if (!c.velocity.density.params.empty())
+                fail("velocity.density.params", "advected takes no parameters");
+            if (m.open() && m.mapping != "twisted_on_primal")
+                fail("velocity.density", "advected on open grids needs the density on the primal complex "
+                                         "(mesh.mapping: twisted_on_primal, the default)");
+        } else {
+            (void)make_profile(c.velocity.density.profile, c.velocity.density.params, m.dim, m.lengths, m.origin,
+                               "velocity.density");
+        }
+        if (dord == 4 && m.open() && m.mapping != "twisted_on_primal")
+            fail("discretization.density_order", "4 on open grids needs the density on the primal complex "
+                                                 "(mesh.mapping: twisted_on_primal, the default)");
     }
     one_of(c.inflow.data, "inflow.data", {"exact", "zero"});
     one_of(c.inflow.skew, "inflow.skew", {"sat", "strong"});
@@ -200,6 +220,9 @@ void validate(Config& c)
     const auto X = make_velocity(c.velocity, m.dim, m.lengths, m.origin);
     if (c.discretization.lie_form == "skew" && !(X->steady() && X->divergence_free()))
         fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field");
+    if (c.velocity.density.profile == "advected" && !X->flow_known_at_all_times())
+        fail("velocity.density", "advected builds the mass flux from the exact solution, which needs a velocity "
+                                 "field whose flow map is known at all times (constant, solid_body, vortex)");
     if (m.open()) {
         const bool dual_hosted = (c.form.orientation == "twisted") != (m.mapping == "twisted_on_primal");
         if (c.discretization.lie_form == "skew" && (c.form.degree != 0 || dual_hosted))
@@ -320,7 +343,7 @@ Config parse_config(const std::string& yaml)
     }
     if (const auto d = root["discretization"]) {
         check_keys(d, "discretization", {"reconstruction", "weno_epsilon", "velocity_order", "lie_form",
-                                         "upwind_switch", "switch_width", "fiber_term"});
+                                         "upwind_switch", "switch_width", "fiber_term", "density_order"});
         read(d, "reconstruction", "discretization", c.discretization.reconstruction);
         read(d, "weno_epsilon", "discretization", c.discretization.weno_epsilon);
         read(d, "velocity_order", "discretization", c.discretization.velocity_order);
@@ -328,6 +351,7 @@ Config parse_config(const std::string& yaml)
         read(d, "upwind_switch", "discretization", c.discretization.upwind_switch);
         read(d, "switch_width", "discretization", c.discretization.switch_width);
         read(d, "fiber_term", "discretization", c.discretization.fiber_term);
+        read(d, "density_order", "discretization", c.discretization.density_order);
     }
     if (const auto t = root["time"]) {
         check_keys(t, "time", {"method", "cfl", "scale_cfl_by_ssp", "dt", "final_time"});
@@ -413,6 +437,7 @@ std::string to_yaml(const Config& c)
       << "\n  velocity_order: " << c.discretization.velocity_order << "\n  lie_form: " << c.discretization.lie_form
       << "\n  upwind_switch: " << c.discretization.upwind_switch
       << "\n  switch_width: " << c.discretization.switch_width << "\n  fiber_term: " << c.discretization.fiber_term
+      << "\n  density_order: " << c.discretization.density_order
       << "\n";
     s << "time:\n  method: " << c.time.method << "\n  cfl: " << c.time.cfl
       << "\n  scale_cfl_by_ssp: " << (c.time.scale_cfl_by_ssp ? "true" : "false") << "\n  dt: " << c.time.dt

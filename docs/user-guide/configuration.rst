@@ -127,15 +127,21 @@ The run name (default ``run``).
      - The field's parameters, each a number or a list of numbers.
    * - ``density``
      - ``{profile: none}``
-     - A prescribed density :math:`\rho` that weights the velocity:
-       ``profile`` (``none``, or a profile as in ``initial_condition``) and
-       ``params``. The run then advects by :math:`F / \bar\rho`, with
-       :math:`F` the flux of :math:`\rho u` and :math:`\bar\rho` the
-       centered average of :math:`\rho` on the two cells beside each face
-       (see :doc:`discretization`); :math:`\rho` must stay positive (for
-       example ``sine`` with ``offset: 2``). Needs ``representation: flux``
-       and ``lie_form: cartan``. It caps every reconstruction at second
-       order.
+     - A density :math:`\rho` that weights the velocity: ``profile``
+       (``none``, a profile as in ``initial_condition``, or ``advected``)
+       and ``params``. The run then advects by :math:`F / \bar\rho`, with
+       :math:`F` the flux of :math:`\rho u` and :math:`\bar\rho` a
+       centered average of :math:`\rho` on the faces
+       (``discretization.density_order``; see :doc:`discretization`);
+       :math:`\rho` must stay positive (for example ``sine`` with
+       ``offset: 2``). ``advected`` makes :math:`\rho` the advected form
+       itself (a scalar twisted top-degree form, with :math:`F` the flux of
+       the exact density times :math:`u`, so the velocity field's flow must
+       be known: ``constant``, ``solid_body`` or ``vortex``). Needs
+       ``representation: flux`` and ``lie_form: cartan``; on open grids
+       ``advected`` and ``density_order: 4`` need the density on the primal
+       complex. With ``density_order: 2`` every reconstruction is capped at
+       second order.
 
 ``initial_condition``
 ---------------------
@@ -211,7 +217,16 @@ The initial form is :math:`\alpha_0 = f(x) \sum_I c_I\, \dd x^I`.
        the transport term, so that :math:`L_u` does no work on :math:`u`).
        ``adjoint`` needs a covector-valued twisted top-degree form
        (``form: {degree: <dim>, orientation: twisted, bundle: cotangent}``),
-       ``velocity.representation: vector`` and a periodic grid.
+       and ``velocity.representation: vector``; on open grids also the
+       form on the primal complex (``mesh.mapping: twisted_on_primal``) and
+       ``velocity_order: 2``.
+   * - ``density_order``
+     - 2
+     - The order of the face density :math:`\bar\rho` of
+       ``velocity.density``: 2 (the average of the two cells beside each
+       face) or 4 (a four-cell average along the normal, with
+       :math:`F / \bar\rho` corrected to fourth order; needs
+       ``velocity_order`` 4 or 6 to pay off).
 
 ``time``
 --------
@@ -311,3 +326,6 @@ test:
      - Vector-valued forms in a smooth vortex.
    * - ``inflow_rotation_2d.yaml``
      - Rotation on an open box with inflow data.
+   * - ``advected_density_2d.yaml``
+     - A density carried across an open box by :math:`F / \bar\rho(\rho)`,
+       with the fourth-order face density.

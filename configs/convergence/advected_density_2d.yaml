@@ -1,0 +1,29 @@
+# The advected density (velocity.density: advected): the density is the advected twisted 2-form,
+# transported by F / rho_bar(rho) with F the mass flux of the exact density. With the
+# second-order face density every reconstruction converges at second order; with the
+# fourth-order one and fourth-order velocity interpolation WENO5 reaches fourth order (third on the
+# open box, where WENO5 has only its third-order substencil at the last outflow face). Centered
+# with the second-order face density reproduces dF exactly, so only the time error is left.
+#
+#   advect-runs converge configs/convergence/advected_density_2d.yaml -o runs/advected_density_2d -j 4 \
+#     --advect build/advect
+name: advected_density_2d
+base:
+  mesh: {dim: 2}
+  form: {degree: 2, orientation: twisted}
+  velocity: {field: constant, params: {velocity: [1, 0.5]}, density: {profile: advected}}
+  initial_condition: {profile: sine, params: {offset: 2}}
+  discretization: {reconstruction: weno5, velocity_order: 4}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  mesh.boundary: [periodic, open]
+  discretization.density_order: [2, 4]
+  discretization.reconstruction: [centered, weno5]
+convergence:
+  cells: [16, 32, 64, 128]
+  expected:
+    discretization.reconstruction: {centered: 2}
+    discretization.density_order: {"2": 2}
+    mesh.boundary: {periodic: 4, open: 3}
+  tolerance: 0.3

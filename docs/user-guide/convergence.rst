@@ -100,12 +100,29 @@ SSPRK(10,4) at fixed CFL unless noted.
        2-forms on a periodic and an open box, up to 256²: upwind 0.98,
        every other reconstruction 2.0 (WENO5 1.94 to 2.00 on the open box,
        centered 1-forms 1.77), since F/rho_bar is a second-order velocity.
+   * - ``density4_2d.yaml``
+     - The fourth-order face density (``density_order: 4``, fourth-order
+       velocity interpolation) for twisted 0-, 1- and 2-forms on a periodic
+       and an open box, up to 128²: centered 2.00, WENO5 4.07 to 4.08 on the
+       periodic box and 4.02 for 0-forms on the open box; 1- and 2-forms on
+       the open box 3.3, as without a density (the outflow closure).
+   * - ``advected_density_2d.yaml``
+     - The advected density (``density: {profile: advected}``) on a periodic
+       and an open box, up to 128²: WENO5 2.0 with the second-order face
+       density and 4.01 (open box 3.25) with the fourth-order one; centered
+       2.0 with the fourth-order one, and only the time error (order 4)
+       with the second-order one, which reproduces dF exactly.
    * - ``schemes_vortex_2d.yaml``
      - A covector-valued density in the non-affine part of a vortex, both
        fiber terms (``discretization.fiber_term``) and all three upwind
        switches (width 0.05), up to 256²: upwind 0.76, centered 1.97 to
        1.98, WENO3 1.85 to 1.88, WENO5 2.06 to 2.12. The smooth switches
        change the errors by under 1%.
+   * - ``adjoint_open_2d.yaml``
+     - A covector-valued density rotating through an open box with both
+       fiber terms, up to 256²: upwind 0.84 to 0.85, centered 2.00 for
+       both; WENO5 4.78 with the velocity-gradient term (exact for a
+       rotation) and 2.00 with the adjoint term.
 
 .. figure:: ../convergence/rates_2d_l2.png
    :alt: L2 error against cell size in 2D for every reconstruction, degree and

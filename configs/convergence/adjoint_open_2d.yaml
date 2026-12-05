@@ -1,0 +1,27 @@
+# The adjoint fiber term on an open box: a covector-valued density (a twisted 2-form with
+# straight cotangent fibers) rotating through the box with the exact solution as inflow data,
+# with both fiber terms. Rotation is affine, so the velocity-gradient term is exact and
+# WENO5 runs above second order with it; the adjoint term is second order.
+#
+#   advect-runs converge configs/convergence/adjoint_open_2d.yaml -o runs/adjoint_open_2d -j 4 \
+#     --advect build/advect
+name: adjoint_open_2d
+base:
+  mesh: {dim: 2, boundary: open}
+  form: {degree: 2, orientation: twisted, bundle: cotangent}
+  velocity: {field: solid_body, representation: vector}
+  initial_condition:
+    profile: gaussian
+    fiber:
+      - {params: {center: [0.5, 0.75], width: 0.12}}
+      - {params: {center: [0.52, 0.75], width: 0.11}}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  discretization.fiber_term: [gradient, adjoint]
+  discretization.reconstruction: [upwind, centered, weno5]
+convergence:
+  cells: [32, 64, 128, 256]
+  expected:
+    discretization.reconstruction: {upwind: 1, centered: 2, weno5: 2}
+  tolerance: 0.3

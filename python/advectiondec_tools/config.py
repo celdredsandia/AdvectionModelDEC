@@ -258,10 +258,12 @@ class FormConfig:
 
 @dataclass
 class DensityConfig:
-    """A prescribed density that weights the velocity: the run advects by ``F / rho_bar``.
+    """A density that weights the velocity: the run advects by ``F / rho_bar``.
 
-    ``F`` is the flux of ``rho u`` and ``rho_bar`` the centered face average of
-    ``rho``. ``profile: none`` turns the weighting off.
+    ``F`` is the flux of ``rho u`` and ``rho_bar`` the face average of ``rho``
+    (of order ``discretization.density_order``). ``rho`` is a prescribed
+    profile, or with ``profile: advected`` the advected form itself, with ``F``
+    built from the exact density. ``profile: none`` turns the weighting off.
     """
 
     profile: str = "none"
@@ -314,6 +316,7 @@ class DiscretizationConfig:
     upwind_switch: str = "sign"
     switch_width: float = 0.0
     fiber_term: str = "gradient"
+    density_order: int = 2
 
 
 @dataclass
@@ -457,7 +460,7 @@ class Config:
             root.get("discretization"),
             "discretization",
             ("reconstruction", "weno_epsilon", "velocity_order", "lie_form", "upwind_switch", "switch_width",
-             "fiber_term"),
+             "fiber_term", "density_order"),
         )
         if "reconstruction" in dd:
             c.discretization.reconstruction = _string(dd["reconstruction"], "discretization.reconstruction")
@@ -473,6 +476,8 @@ class Config:
             c.discretization.switch_width = _number(dd["switch_width"], "discretization.switch_width")
         if "fiber_term" in dd:
             c.discretization.fiber_term = _string(dd["fiber_term"], "discretization.fiber_term")
+        if "density_order" in dd:
+            c.discretization.density_order = _integer(dd["density_order"], "discretization.density_order")
 
         t = _mapping(root.get("time"), "time", ("method", "cfl", "scale_cfl_by_ssp", "dt", "final_time"))
         if "method" in t:
@@ -584,17 +589,34 @@ class Config:
                                                    "twisted, straight fibers)")
             if self.velocity.representation != "vector":
                 _fail("discretization.fiber_term", "adjoint needs velocity.representation: vector")
-            if m.open:
-                _fail("discretization.fiber_term", "adjoint needs a periodic grid")
+            if m.open and m.mapping != "twisted_on_primal":
+                _fail("discretization.fiber_term", "adjoint on open grids needs the form on the primal complex "
+                                                   "(mesh.mapping: twisted_on_primal, the default)")
+            if m.open and d.velocity_order != 2:
+                _fail("discretization.fiber_term", "adjoint on open grids needs discretization.velocity_order: 2")
             if d.lie_form != "cartan":
                 _fail("discretization.fiber_term", "adjoint needs discretization.lie_form: cartan")
+        if d.density_order not in (2, 4):
+            _fail("discretization.density_order", "must be 2 or 4")
         rho = self.velocity.density
         if rho.profile != "none":
             if self.velocity.representation != "flux":
                 _fail("velocity.density", "density weighting needs velocity.representation: flux")
             if d.lie_form != "cartan":
                 _fail("velocity.density", "density weighting needs discretization.lie_form: cartan")
-            self._validate_profile(rho.profile, rho.params, "velocity.density")
+            if rho.profile == "advected":
+                if f.degree != m.dim or f.orientation != "twisted" or f.bundle != "scalar":
+                    _fail("velocity.density", "advected needs a scalar twisted top-degree form (the density)")
+                if rho.params:
+                    _fail("velocity.density.params", "advected takes no parameters")
+                if m.open and m.mapping != "twisted_on_primal":
+                    _fail("velocity.density", "advected on open grids needs the density on the primal complex "
+                                              "(mesh.mapping: twisted_on_primal, the default)")
+            else:
+                self._validate_profile(rho.profile, rho.params, "velocity.density")
+            if d.density_order == 4 and m.open and m.mapping != "twisted_on_primal":
+                _fail("discretization.density_order", "4 on open grids needs the density on the primal complex "
+                                                      "(mesh.mapping: twisted_on_primal, the default)")
         _one_of(self.inflow.data, "inflow.data", INFLOW_DATA)
         _one_of(self.inflow.skew, "inflow.skew", SKEW_INFLOW)
 
@@ -624,6 +646,9 @@ class Config:
         steady, divergence_free, flow_known = self._validate_velocity()
         if d.lie_form == "skew" and not (steady and divergence_free):
             _fail("discretization.lie_form", "skew needs a steady, divergence-free velocity field")
+        if rho.profile == "advected" and not flow_known:
+            _fail("velocity.density", "advected builds the mass flux from the exact solution, which needs a velocity "
+                                      "field whose flow map is known at all times (constant, solid_body, vortex)")
         if m.open:
             dual_hosted = (f.orientation == "twisted") != (m.mapping == "twisted_on_primal")
             if d.lie_form == "skew" and (f.degree != 0 or dual_hosted):
@@ -778,6 +803,7 @@ class Config:
                 "upwind_switch": self.discretization.upwind_switch,
                 "switch_width": self.discretization.switch_width,
                 "fiber_term": self.discretization.fiber_term,
+                "density_order": self.discretization.density_order,
             },
             "time": {
                 "method": self.time.method,

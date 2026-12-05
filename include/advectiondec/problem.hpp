@@ -39,7 +39,7 @@ struct Problem {
     std::vector<Real> spacing;                                ///< Cell size per axis.
     std::unique_ptr<VelocityField> velocity;                  ///< The analytic velocity.
     std::unique_ptr<InitialCondition> initial;                ///< The initial condition and exact solution.
-    std::unique_ptr<Profile> density;                         ///< The density of `velocity.density`, or null.
+    std::unique_ptr<Profile> density;                         ///< The prescribed density of `velocity.density`, or null.
     declib::SpacePtr density_space;                           ///< Twisted n-forms, for the density; null without one.
 
     /// @brief The de Rham map of the components @p omega into space.
@@ -51,6 +51,13 @@ struct Problem {
 
     /// @brief The density \f$\rho\f$ as a twisted n-form, with its values outside an open grid (needs a density).
     [[nodiscard]] declib::Form density_form() const;
+
+    /// @brief True if the density of `velocity.density` is the advected form itself.
+    [[nodiscard]] bool advected_density() const { return config.velocity.density.profile == "advected"; }
+
+    /// @brief True if the velocity form does not change with time (with an advected density the mass flux
+    ///        follows the exact density).
+    [[nodiscard]] bool velocity_steady() const { return velocity->steady() && !advected_density(); }
 
     /// @brief True if some axis is open (the form enters with inflow data).
     [[nodiscard]] bool open() const { return config.mesh.open(); }
