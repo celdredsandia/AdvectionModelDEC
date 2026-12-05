@@ -36,17 +36,34 @@ velocity's own exterior values on both sides, and DecLib's
 so both Cartan terms get inflow data. Applying :math:`L_X` is then affine
 in :math:`\alpha`; implicit methods use its linear part as the Jacobian.
 
-The grid gets one ghost layer more than the scheme's stencil.
+The grid gets one ghost layer more than the scheme's stencil (at least
+three for forms hosted on the dual complex).
+
+Forms on either complex
+-----------------------
+
+On open grids the mapping defaults to the one that hosts the form on the
+primal complex (``twisted_on_primal`` for twisted forms, and
+``straight_on_primal`` for straight ones), where every cell is whole. The
+other mapping hosts the form on the dual complex, whose boundary cells are
+cut in half by the boundary. DecLib closes them with boundary fluxes: on
+inflow faces from the inflow data, on outflow faces extrapolated from the
+faces inside, and :math:`\dd\alpha` reads the trace of :math:`\alpha` from
+the data. ``zero`` data are then set as zero exterior values, since the
+closure reads them. The cut cells are first order locally for 1- and
+2-forms, so WENO3 and WENO5 lose some of their order there (see below);
+0-forms have no cut cells.
+
+Tangent and cotangent fibers work on open grids: DecLib's velocity gradient
+uses one-sided stencils at the boundary, exact for affine velocities, so
+``solid_body`` rotation, refused for them on periodic grids (its gradient
+jumps at the wrap), is allowed on open ones. They converge at the orders of
+their scalar components (see :doc:`bundles`).
 
 Scope
 -----
 
-* The form must live on the primal complex, so on open grids the mapping
-  defaults to ``twisted_on_primal`` for twisted forms (and stays
-  ``straight_on_primal`` for straight ones). A dual-hosted form needs
-  fluxes through its half cells at the boundary, which DecLib does not have
-  yet.
-* The skew form, and tangent and cotangent bundles, need periodic grids.
+* The skew form needs periodic grids.
 * ``exact`` data are rejected for ``deformation`` and ``compressible``;
   use ``zero``.
 * Mass and energy change by what crosses the boundary.
@@ -68,6 +85,20 @@ leaves an :math:`O(h^3)` error in one strip of cells, and so an L2 order of
          reconstruction, every degree and orientation, with reference slopes.
 
    L2 errors of the open-box translation study.
+
+The same translation with the form hosted on the dual complex
+(``configs/convergence/inflow_dual_2d.yaml``, straight forms with
+``twisted_on_primal``) gives upwind 0.91, centered 2.01 to 2.05 for every
+degree, and for 0-forms WENO3 2.99 and WENO5 3.76 (the trace of
+:math:`\alpha` at the boundary is extrapolated at third order). For 1- and
+2-forms the cut boundary cells are first order locally, in one strip of
+cells: WENO3 measures 2.62 to 2.82 and WENO5 2.18 to 2.53.
+
+.. figure:: ../convergence/rates_inflow_dual_2d_l2.png
+   :alt: L2 error against cell size for the open-box translation of dual-hosted forms, one
+         panel per degree, every reconstruction, with reference slopes.
+
+   L2 errors of the open-box translation of dual-hosted forms.
 
 One revolution of ``solid_body`` rotation of a Gaussian density whose
 tails cross the box edges (``configs/convergence/inflow_rotation_2d.yaml``,

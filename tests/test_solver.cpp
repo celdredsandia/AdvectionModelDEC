@@ -375,3 +375,82 @@ TEST(Solver, SolidBodyRotationConvergesOnAnOpenBox)
         EXPECT_LT(l2_error(c, 48), l2_error(p, 48)) << describe(c);
     }
 }
+
+TEST(Solver, VectorAndCovectorFormsRotateOnAnOpenBox)
+{
+    // Solid-body rotation is refused for tangent and cotangent forms on a
+    // periodic box (its gradient jumps at the wrap) but works on an open one:
+    // the velocity gradient uses one-sided stencils at the boundary and the
+    // fiber term is exact for the affine rotation field.
+    for (const auto& [bundle, k] : {std::pair{"tangent", 0}, std::pair{"cotangent", 1}}) {
+        Config c = open_box(2, 24, k, "straight");
+        c.velocity.field = "solid_body";
+        c.velocity.params.clear();
+        c.form.bundle = bundle;
+        c.form.rank = 2;
+        c.initial_condition.profile = "gaussian";
+        c.initial_condition.params = {{"center", {0.5, 0.75}}, {"width", {0.1}}};
+        c.initial_condition.fiber = {{"gaussian", c.initial_condition.params, {}},
+                                     {"gaussian", {{"center", {0.52, 0.75}}, {"width", {0.09}}}, {}}};
+        c.discretization.reconstruction = "weno5";
+        c.time.method = "ssprk104";
+        c.time.cfl = 0.2;
+        c.time.final_time = 0.25;
+        const Real r = rate(c, 24);
+        report(c, r);
+        EXPECT_GT(r, 2.5) << bundle << " k=" << k;
+    }
+}
+
+namespace {
+
+// open_box() with the form hosted on the dual complex.
+Config open_box_dual(int dim, PetscInt N, int degree, const std::string& orientation,
+                     const std::string& data = "exact")
+{
+    Config c = open_box(dim, N, degree, orientation, data);
+    c.mesh.mapping = orientation == "twisted" ? "straight_on_primal" : "twisted_on_primal";
+    return c;
+}
+
+} // namespace
+
+TEST(Solver, DualHostedFormsTranslateAcrossAnOpenBox)
+{
+    // Dual-hosted forms have cells cut in half by the boundary, closed by
+    // boundary fluxes. The truncation error there is first order relative to
+    // the values of k-forms, k >= 1, in one strip of cells: centered keeps
+    // second order, WENO5 drops to about 2.5 for k >= 1 (measured 2.4 to 2.6
+    // from 16 to 32 cells) and keeps its order on 0-forms, which have no cut
+    // cells.
+    for (int k : {0, 1, 2})
+        for (const char* o : {"straight", "twisted"})
+            for (const char* recon : {"centered", "weno5"}) {
+                Config c = open_box_dual(2, 16, k, o);
+                c.velocity.params["velocity"] = {1, -0.6};
+                c.discretization.reconstruction = recon;
+                const Real want = recon == std::string("centered") ? 1.8 : k == 0 ? 4.0 : 2.1;
+                const Real r = rate(c, 16);
+                report(c, r);
+                EXPECT_GT(r, want) << describe(c);
+            }
+}
+
+TEST(Solver, ZeroInflowEmptiesAnOpenBoxOfDualHostedDensities)
+{
+    // With zero inflow data a dual-hosted density only leaves, through the
+    // boundary pieces of the cut cells on the outflow side.
+    for (const char* o : {"straight", "twisted"})
+        for (const char* recon : {"upwind", "weno5"}) {
+            Config c = open_box_dual(1, 64, 1, o, "zero");
+            c.initial_condition.profile = "gaussian";
+            c.initial_condition.params.clear();
+            c.discretization.reconstruction = recon;
+            c.time.final_time = 1.5;
+            const RunResult r = run(c, PETSC_COMM_WORLD, false);
+            ASSERT_TRUE(r.first.mass && r.last.mass);
+            EXPECT_GT(*r.first.mass, 0.05) << describe(c);
+            EXPECT_LT(std::abs(*r.last.mass), 1e-6 * *r.first.mass) << describe(c);
+        }
+}
+

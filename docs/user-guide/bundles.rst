@@ -34,13 +34,21 @@ fiber norms, and bounds are tracked per component for trivial bundles;
 tangent and cotangent fibers mix under the flow, so they have no bounds.
 
 The velocity-gradient term uses the gradient at cell centres, which is
-exact for affine velocities and second order otherwise, and it needs a
-periodic, smooth velocity: ``solid_body`` is rejected for tangent and
-cotangent bundles (use ``vortex``), as are open grids.
+exact for affine velocities and second order otherwise. On a periodic grid
+it needs a periodic, smooth velocity: ``solid_body`` is rejected there for
+tangent and cotangent bundles (its gradient jumps at the wrap; use
+``vortex``). On open grids (see :doc:`open-boundaries`) the gradient uses
+one-sided stencils at the boundary, still exact for affine velocities, and
+``solid_body`` is allowed.
 
 Measured L2 orders: in translation (``configs/convergence/bundles_2d.yaml``)
 every bundle measures exactly the orders of its scalar components (upwind
 0.89, centered 2.00, WENO3 2.93 to 2.99, WENO5 4.25 to 4.28); in the
 non-affine part of a vortex (``bundles_vortex_2d.yaml``) tangent and
 cotangent forms reach second order, capped by the velocity interpolation
-and the fiber term.
+and the fiber term. On an open box (``bundles_open_2d.yaml``, solid-body rotation with
+exact inflow, ``velocity_order: 4``, up to 256²) tangent and cotangent forms
+match the trivial baseline: centered 2.00 to 2.01, WENO3 2.95 to 3.00,
+WENO5 3.9 for 0-forms and 2.96 to 2.99 for 1- and 2-forms. With the default
+``velocity_order: 2``, 1-forms are second order under any non-constant
+velocity.

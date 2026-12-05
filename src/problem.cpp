@@ -45,8 +45,11 @@ void build_grid(Problem& p, MPI_Comm comm)
         to.cells[a] = m.cells[a];
         to.boundary[a] = m.boundary[a] == "open" ? declib::stag::Boundary::Ghosted : declib::stag::Boundary::Periodic;
     }
-    // On open grids the exterior values of d alpha need one ghost layer more than the scheme reads.
+    // On open grids the exterior values of d alpha need one ghost layer more than the scheme reads, and
+    // dual-hosted forms three (their boundary closure extrapolates from three cells beyond the boundary).
     to.stencil_width = std::max(1, p.scheme->stencil_width()) + (m.open() ? 1 : 0);
+    const bool dual_hosted = (p.config.form.orientation == "twisted") != (m.mapping == "twisted_on_primal");
+    if (m.open() && dual_hosted) to.stencil_width = std::max(to.stencil_width, 3);
     auto topo = declib::stag::Topology<Dim>::create(comm, to);
     typename declib::stag::UniformGeometry<Dim>::Options go;
     for (int a = 0; a < Dim; ++a) {
@@ -123,7 +126,14 @@ declib::Form Problem::velocity_form(Real t) const
 void Problem::set_inflow(declib::Form& u, Real t) const
 {
     if (config.inflow.data == "zero") {
-        u.clear_exterior_values();
+        // Dual-hosted forms close their cut boundary cells with the inflow
+        // data, so they need zero data rather than none.
+        if (space->cells().complex == declib::Complex::Dual)
+            u.set_exterior_values([](std::span<const Real>, std::span<declib::Scalar> v) {
+                for (auto& x : v) x = 0;
+            });
+        else
+            u.clear_exterior_values();
         return;
     }
     const auto omega = initial->exact(*velocity, t);

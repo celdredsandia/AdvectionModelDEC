@@ -35,8 +35,10 @@ complex according to the *grid mapping* (``mesh.mapping``):
 ``twisted_on_primal``
    Twisted forms live on the primal cells, straight forms on the dual cells.
 
-Both mappings work for every degree and orientation on periodic grids. Open
-grids need the form on the primal complex (see :doc:`open-boundaries`).
+Both mappings work for every degree and orientation, on periodic and open
+grids. On open grids the default mapping hosts the form on the primal
+complex; on the dual complex the boundary cells are cut in half (see
+:doc:`open-boundaries`).
 
 The Lie derivative
 ------------------

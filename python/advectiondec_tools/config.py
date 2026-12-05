@@ -203,9 +203,11 @@ class MeshConfig:
 
     ``boundary`` is ``periodic`` or ``open`` per axis (a single name applies
     to every axis). On an open axis the form enters with the inflow data of
-    the ``inflow`` section and leaves freely; the form must then be hosted on
-    the primal complex, so ``mapping`` defaults to ``twisted_on_primal`` for
-    a twisted form on an open grid and to ``straight_on_primal`` otherwise.
+    the ``inflow`` section and leaves freely. ``mapping`` defaults to the one
+    hosting the form on the primal complex there (``twisted_on_primal`` for a
+    twisted form on an open grid) and to ``straight_on_primal`` otherwise; a
+    form hosted on the dual complex has its cut boundary cells closed by
+    boundary fluxes.
     """
 
     dim: int = 1
@@ -518,9 +520,6 @@ class Config:
             if f.rank not in (0, r):
                 _fail("form.rank", f"a {f.bundle} bundle has rank {r}")
             f.rank = r
-        if m.open and (f.orientation == "twisted") != (m.mapping == "twisted_on_primal"):
-            _fail("mesh.mapping", "open boundaries need the form hosted on the primal complex: straight_on_primal for "
-                                  "straight forms, twisted_on_primal for twisted forms")
         _one_of(self.velocity.representation, "velocity.representation", REPRESENTATIONS)
 
         d = self.discretization
@@ -563,14 +562,12 @@ class Config:
         if m.open:
             if d.lie_form == "skew":
                 _fail("discretization.lie_form", "skew needs periodic boundaries")
-            if f.bundle in ("tangent", "cotangent"):
-                _fail("form.bundle", "tangent and cotangent bundles need periodic boundaries")
             if self.inflow.data == "exact" and not flow_known:
                 _fail("inflow.data", "exact needs a velocity field whose flow map is known at all times (constant, "
                                      "solid_body, vortex); use zero")
-        if self.velocity.field == "solid_body" and f.bundle in ("tangent", "cotangent"):
+        if not m.open and self.velocity.field == "solid_body" and f.bundle in ("tangent", "cotangent"):
             _fail("velocity.field", "solid_body is not periodic, and the jump of its gradient at the box boundary "
-                                    "makes tangent and cotangent advection unstable; use vortex")
+                                    "makes tangent and cotangent advection unstable; use vortex, or open boundaries")
         if d.lie_form == "skew" and f.bundle not in ("scalar", "trivial"):
             _fail("discretization.lie_form", "skew needs a scalar or trivial bundle")
         ic = self.initial_condition
