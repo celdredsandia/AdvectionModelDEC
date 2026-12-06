@@ -35,6 +35,9 @@ public:
     /// @brief True if F is linear in u, so jacobian() is exact and does not depend on u.
     [[nodiscard]] virtual bool linear() const { return false; }
 
+    /// @brief True if jacobian() is the exact derivative (not an approximation).
+    [[nodiscard]] virtual bool has_exact_jacobian() const { return linear(); }
+
     /// @brief True if F does not depend on t.
     [[nodiscard]] virtual bool autonomous() const { return false; }
 
@@ -124,21 +127,24 @@ private:
  * The stage equations are solved with one PETSc `SNES` whose options carry
  * the prefix `time_` (e.g. `-time_snes_rtol`, `-time_ksp_type`,
  * `-time_pc_type`, `-time_snes_monitor`). The right-hand side is wrapped as
- * a declib::NonlinearOperator and attached with
- * declib::NonlinearOperator::attach(); each stage sets the residual's
- * coefficients (1, \f$-\Delta t\, a_{ii}\f$), its right-hand side and the
- * stage time.
+ * a declib::NonlinearOperator in a declib::NonlinearProblem solved by a
+ * declib::NonlinearSolver; each stage sets the problem's coefficients
+ * (1, \f$-\Delta t\, a_{ii}\f$), which keeps the assembled matrices, its
+ * right-hand side and the stage time.
  * - For a linear right-hand side the solve is a single Krylov solve
  *   (`SNESKSPONLY`) with the assembled matrix \f$I - \Delta t\, a_{ii} J\f$,
  *   to a relative tolerance of \f$10^{-12}\f$; for a linear, autonomous one
  *   the matrix is assembled once per step size.
+ * - For a nonlinear one with an exact Jacobian
+ *   (RightHandSide::has_exact_jacobian(): an advected density with the
+ *   centered scheme) it is Newton's method with the assembled Jacobian.
  * - Otherwise it is Jacobian-free Newton–Krylov: the Krylov solver applies
  *   the exact Jacobian by finite differences of the residual and is
  *   preconditioned with the assembled RightHandSide::jacobian() (for WENO,
  *   the frozen-reconstruction linearization). Newton stops at a relative
  *   residual of \f$10^{-10}\f$ or an absolute one of \f$10^{-12}\f$.
- *   `-time_snes_mf_operator 0` runs a plain Newton (Picard, for WENO)
- *   iteration with the assembled linearization instead.
+ *   `-time_snes_mf_operator 0` runs a Picard iteration with the assembled
+ *   linearization instead.
  *
  * The Krylov solver is GMRES with ILU (block Jacobi with ILU in parallel).
  */

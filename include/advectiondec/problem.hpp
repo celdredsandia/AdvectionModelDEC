@@ -113,6 +113,8 @@ public:
     [[nodiscard]] declib::OpPtr jacobian(const declib::Form& u, Real t) override;
 
     [[nodiscard]] bool linear() const override;
+    /// @brief True unless the scheme's Lie derivative has only an approximate Jacobian (WENO, smooth switches with an advected density).
+    [[nodiscard]] bool has_exact_jacobian() const override;
     [[nodiscard]] bool autonomous() const override;
 
     /// @brief Set the inflow vertices of @p u to the data at @p t (skew form, strong inflow; otherwise nothing).

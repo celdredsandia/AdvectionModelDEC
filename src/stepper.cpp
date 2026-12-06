@@ -87,6 +87,7 @@ public:
     [[nodiscard]] const declib::SpacePtr& range() const noexcept override { return space_; }
     void apply(const declib::Form& x, declib::Form& y) const override { F_->evaluate(x, t_, y); }
     [[nodiscard]] declib::OpPtr jacobian(const declib::Form& x) const override { return F_->jacobian(x, t_); }
+    [[nodiscard]] bool has_exact_jacobian() const noexcept override { return F_->has_exact_jacobian(); }
     [[nodiscard]] std::string name() const override { return "StageOperator"; }
 
 private:
@@ -135,13 +136,15 @@ void DiagonallyImplicitRK::solve(RightHandSide& F, declib::Form& Y, const declib
         s.problem = declib::NonlinearProblem::create(std::static_pointer_cast<const declib::NonlinearOperator>(s.op),
                                                      rhs);
         s.problem->set_coefficients(1, -h);
-        // Linear right-hand sides take one Krylov solve with the assembled Jacobian. Otherwise
-        // Jacobian-free Newton–Krylov, preconditioned with the assembled linearization, unless
-        // -time_snes_mf_operator 0 (Newton, or Picard for WENO, with the assembled linearization).
+        // Linear right-hand sides take one Krylov solve with the assembled Jacobian, and
+        // nonlinear ones with an exact Jacobian (an advected density, centered) Newton with it.
+        // Otherwise Jacobian-free Newton–Krylov, preconditioned with the assembled
+        // linearization, unless -time_snes_mf_operator 0 (Picard with that linearization).
         PetscBool mf = PETSC_TRUE;
         check(PetscOptionsGetBool(nullptr, "time_", "-snes_mf_operator", &mf, nullptr), "PetscOptionsGetBool");
-        s.problem->set_jacobian(F.linear() || !mf ? declib::JacobianMode::Approximate
-                                                  : declib::JacobianMode::FiniteDifference);
+        s.problem->set_jacobian(F.has_exact_jacobian() ? declib::JacobianMode::Exact
+                                : mf                   ? declib::JacobianMode::FiniteDifference
+                                                       : declib::JacobianMode::Approximate);
         declib::NonlinearSolverOptions o;
         o.prefix = "time_";
         o.atol = 1e-12;

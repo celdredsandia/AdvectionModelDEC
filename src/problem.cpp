@@ -251,6 +251,11 @@ bool AdvectionRHS::linear() const
     return S_ != nullptr || problem_.scheme->is_linear_in_form();
 }
 
+bool AdvectionRHS::has_exact_jacobian() const
+{
+    return linear() || L_->has_exact_jacobian();
+}
+
 void AdvectionRHS::constrain(declib::Form& u, Real t)
 {
     if (!S_ || !S_->bounded() || S_->inflow() != declib::SkewInflow::Strong) return;

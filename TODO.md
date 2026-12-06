@@ -86,10 +86,11 @@ Done (see `include/advectiondec/stepper.hpp`):
   coefficient.
 - **Diagonally implicit RK:** `implicit_midpoint`, `crank_nicolson`,
   `sdirk2` (Alexander, L-stable) and `sdirk3` (Crouzeix, A-stable). Stage
-  equations are solved with one PETSc `SNES` (options prefix `time_`)
-  through `NonlinearOperator::attach()` (DecLib#22): the right-hand side is
-  wrapped as a `NonlinearOperator`, and each stage sets the attached
-  residual's coefficients, right-hand side and time. One Krylov solve for
+  equations are solved with one PETSc `SNES` (options prefix `time_`),
+  first through `NonlinearOperator::attach()` (DecLib#22), now by DecLib's
+  `NonlinearSolver` on a `NonlinearProblem`: the right-hand side is
+  wrapped as a `NonlinearOperator`, and each stage sets the problem's
+  coefficients, right-hand side and time. One Krylov solve for
   linear schemes
   (centered, upwind, skew), with the matrix assembled once per step size
   when the velocity is steady; Jacobian-free Newton–Krylov preconditioned
@@ -404,6 +405,11 @@ adjoint fiber term on open grids.
   stages use Newton (`advected_density_2d.yaml`).
 - [x] The stepper moved to DecLib's `NonlinearProblem`/`NonlinearSolver`
   (DecLib main removed `SnesResidual`).
+- [x] Updated for DecLib's operator and solver follow-ups (DecLib#45):
+  the stage operator reports whether the right-hand side's Jacobian is
+  exact, so an advected density with `centered` runs Newton with the
+  assembled exact Jacobian instead of Jacobian-free Newton–Krylov, and the
+  docs no longer describe `NonlinearOperator::attach()`.
 
 ## Dependencies on DecLib
 

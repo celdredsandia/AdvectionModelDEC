@@ -103,8 +103,9 @@ ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs pyth
   (demonstrated with the SSPRK families) and implicit methods (implicit
   midpoint, Crank–Nicolson, SDIRK) share one stepper interface. Do not use
   PETSc `TS`. Implicit stages are solved with a PETSc `SNES` (options
-  prefix `time_`) through DecLib's `NonlinearOperator::attach()`, on the
-  Jacobians that `RightHandSide::jacobian()` returns as DecLib operators.
+  prefix `time_`) by DecLib's `NonlinearSolver` on a `NonlinearProblem`,
+  with the Jacobians that `RightHandSide::jacobian()` returns as DecLib
+  operators.
 - **Missing operator features belong in DecLib.** If the solver needs a new
   operator, scheme or fix in DecLib, raise or make it there, not with a
   local workaround here.
