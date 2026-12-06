@@ -1,0 +1,24 @@
+# Density-weighted velocities (velocity.density): the run advects by F / rho_bar, with F the flux
+# of rho u and rho_bar the centered face average of rho = 2 + sin(2 pi x) sin(2 pi y), on a
+# periodic and an open box. X = F / rho_bar approximates u at second order, so every
+# reconstruction but upwind converges at second order (and WENO no faster) whatever its order
+# with the plain velocity.
+#
+#   advect-runs converge configs/convergence/density_2d.yaml -o runs/density_2d -j 4 \
+#     --advect build/advect
+name: density_2d
+base:
+  mesh: {dim: 2}
+  velocity: {field: constant, params: {velocity: [1, 0.5]}, density: {profile: sine, params: {offset: 2}}}
+  initial_condition: {profile: sine}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  mesh.boundary: [periodic, open]
+  form.degree: [0, 1, 2]
+  discretization.reconstruction: [upwind, centered, weno3, weno5]
+convergence:
+  cells: [32, 64, 128, 256]
+  expected:
+    discretization.reconstruction: {upwind: 1, centered: 2, weno3: 2, weno5: 2}
+  tolerance: 0.3

@@ -31,7 +31,7 @@ RunWriter::RunWriter(const Problem& problem) : problem_(problem)
     MPI_Barrier(comm_);
     file_ = declib::CheckpointFile::open(comm_, (dir / "run.h5").string(), declib::FileMode::Write);
     file_->save(*problem.manifold, "mesh");
-    if (problem.velocity->steady()) file_->save(problem.velocity_form(0), "velocity");
+    if (problem.velocity_steady()) file_->save(problem.velocity_form(0), "velocity");
     ADV_PETSC(VecCreateMPI(comm_, rank_ == 0 ? 1 : 0, 1, &cell_));
 }
 
@@ -78,7 +78,7 @@ void RunWriter::snapshot(Real t, const declib::Form& u, const declib::Form* exac
 {
     file_->save(u, "solution", t);
     if (exact) file_->save(*exact, "exact", t);
-    if (!problem_.velocity->steady()) file_->save(problem_.velocity_form(t), "velocity", t);
+    if (!problem_.velocity_steady()) file_->save(problem_.velocity_form(t), "velocity", t);
 }
 
 void RunWriter::finish(const RunResult& result)

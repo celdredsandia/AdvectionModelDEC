@@ -1,0 +1,13 @@
+# Solid-body rotation of a Gaussian across an open box with a
+# density-weighted velocity: the velocity form is the mass flux F of rho u,
+# for a prescribed density rho = 2 + sin(2 pi x) sin(2 pi y), and the run
+# advects by F / rho_bar.
+name: density_rotation_2d
+mesh: {dim: 2, cells: [32, 32], boundary: open}
+velocity:
+  field: solid_body
+  density: {profile: sine, params: {offset: 2}}
+initial_condition: {profile: gaussian, params: {center: [0.5, 0.75], width: 0.08}}
+discretization: {reconstruction: weno5}
+time: {method: ssprk33, cfl: 0.4, final_time: 0.25}
+output: {directory: runs/density_rotation_2d, diagnostics_every: 5}

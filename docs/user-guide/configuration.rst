@@ -125,6 +125,23 @@ The run name (default ``run``).
    * - ``params``
      - field defaults
      - The field's parameters, each a number or a list of numbers.
+   * - ``density``
+     - ``{profile: none}``
+     - A density :math:`\rho` that weights the velocity: ``profile``
+       (``none``, a profile as in ``initial_condition``, or ``advected``)
+       and ``params``. The run then advects by :math:`F / \bar\rho`, with
+       :math:`F` the flux of :math:`\rho u` and :math:`\bar\rho` a
+       centered average of :math:`\rho` on the faces
+       (``discretization.density_order``; see :doc:`discretization`);
+       :math:`\rho` must stay positive (for example ``sine`` with
+       ``offset: 2``). ``advected`` makes :math:`\rho` the advected form
+       itself (a scalar twisted top-degree form, with :math:`F` the flux of
+       the exact density times :math:`u`, so the velocity field's flow must
+       be known: ``constant``, ``solid_body`` or ``vortex``). Needs
+       ``representation: flux`` and ``lie_form: cartan``; on open grids
+       ``advected`` and ``density_order: 4`` need the density on the primal
+       complex. With ``density_order: 2`` every reconstruction is capped at
+       second order.
 
 ``initial_condition``
 ---------------------
@@ -182,6 +199,34 @@ The initial form is :math:`\alpha_0 = f(x) \sum_I c_I\, \dd x^I`.
      - ``cartan`` (:math:`\dd\, i_X + i_X \dd`, any reconstruction) or
        ``skew`` (the energy-conserving split form; needs ``centered`` and a
        steady, divergence-free velocity; on open grids, 0-forms only).
+   * - ``upwind_switch``
+     - ``sign``
+     - How ``upwind`` and WENO pick the side of a face: ``sign`` (the
+       upwind side), or a smooth blend of both sides, ``tanh``
+       (:math:`\theta = \tfrac12 (1 + \tanh(u/\delta))`) or ``algebraic``
+       (:math:`\theta = \tfrac12 (1 + u / \sqrt{u^2 + \delta^2})`). Ignored
+       by ``centered``.
+   * - ``switch_width``
+     - 0
+     - The velocity scale :math:`\delta` of a smooth switch, in the units of
+       the velocity; must be positive for ``tanh`` and ``algebraic``.
+   * - ``fiber_term``
+     - ``gradient``
+     - The fiber term of tangent and cotangent bundles: ``gradient`` (the
+       velocity gradient at cell centres) or ``adjoint`` (the adjoint of
+       the transport term, so that :math:`L_u` does no work on :math:`u`).
+       ``adjoint`` needs a covector-valued twisted top-degree form
+       (``form: {degree: <dim>, orientation: twisted, bundle: cotangent}``),
+       and ``velocity.representation: vector``; on open grids also the
+       form on the primal complex (``mesh.mapping: twisted_on_primal``) and
+       ``velocity_order: 2``.
+   * - ``density_order``
+     - 2
+     - The order of the face density :math:`\bar\rho` of
+       ``velocity.density``: 2 (the average of the two cells beside each
+       face) or 4 (a four-cell average along the normal, with
+       :math:`F / \bar\rho` corrected to fourth order; needs
+       ``velocity_order`` 4 or 6 to pay off).
 
 ``time``
 --------
@@ -281,3 +326,6 @@ test:
      - Vector-valued forms in a smooth vortex.
    * - ``inflow_rotation_2d.yaml``
      - Rotation on an open box with inflow data.
+   * - ``advected_density_2d.yaml``
+     - A density carried across an open box by :math:`F / \bar\rho(\rho)`,
+       with the fourth-order face density.

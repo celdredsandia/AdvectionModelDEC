@@ -1,0 +1,16 @@
+# A covector-valued density (a momentum-like twisted 2-form with straight
+# cotangent fibers) carried by a smooth vortex, with the fiber term built as
+# the adjoint of the transport term (so L_u does no work on u) and WENO5 with
+# a smooth tanh upwind switch.
+name: momentum_vortex_2d
+mesh: {dim: 2, cells: [32, 32]}
+form: {degree: 2, orientation: twisted, bundle: cotangent}
+velocity: {field: vortex, representation: vector, params: {inner_radius: 0.1, outer_radius: 0.45}}
+initial_condition:
+  profile: gaussian
+  fiber:
+    - {params: {center: [0.5, 0.7], width: 0.1}}
+    - {params: {center: [0.55, 0.7], width: 0.08}, components: [-0.5]}
+discretization: {reconstruction: weno5, upwind_switch: tanh, switch_width: 0.05, fiber_term: adjoint}
+time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+output: {directory: runs/momentum_vortex_2d, diagnostics_every: 5}

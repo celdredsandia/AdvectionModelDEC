@@ -40,6 +40,69 @@ levels (128 cells in 1D and 2D, 64 in 3D), for every degree and
 orientation: upwind 0.89 to 0.95, centered 2.00, WENO3 2.86 to 2.99, WENO5
 4.0 to 4.5 (limited to 4 by the time stepping). See :doc:`convergence`.
 
+Scheme options
+--------------
+
+Three options of DecLib's schemes are exposed in the config:
+
+Smooth upwind switch (``upwind_switch``, ``switch_width``)
+   ``upwind`` and WENO reconstruct :math:`a_b` from the side the velocity
+   comes from, which makes :math:`i_X \alpha` a non-smooth function of
+   :math:`X` where :math:`u^b` changes sign. ``tanh`` and ``algebraic``
+   blend the reconstructions from both sides,
+   :math:`\theta(u)\, a_b^{\mathrm{left}} + (1 - \theta(u))\, a_b^{\mathrm{right}}`,
+   with :math:`\theta` a smooth step of width :math:`\delta`
+   (``switch_width``, in the units of the velocity). Both sides have the
+   scheme's order, so the order is kept: a 1D translation with WENO5
+   measures 4.97 for every switch.
+
+Adjoint fiber term (``fiber_term: adjoint``)
+   For a covector-valued density :math:`m` (a twisted top-degree form with
+   straight cotangent fibers, such as a momentum density) and the velocity
+   :math:`u` as a vector-valued 0-form, the fiber term is built as the
+   adjoint of the transport term instead of from the velocity gradient:
+   :math:`L_u m = \dd\, i_u m - K_m^\dagger u` with
+   :math:`K_m w = \dd\, i_w m`. Then
+   :math:`\langle L_u m, u \rangle = 0` to round-off for every
+   reconstruction: the discrete Lie derivative does no work on the
+   velocity, as in the continuum. Both fiber terms are second order in a
+   vortex (``schemes_vortex_2d``, :doc:`convergence`). On open grids the
+   exterior values of :math:`u` and :math:`m` (the inflow data) enter both
+   :math:`\dd\, i_u m` and :math:`K_m^\dagger u`, so the term does no work
+   when the data vanish and otherwise only the work of the boundary data;
+   it needs the form on the primal complex and ``velocity_order: 2``
+   (``adjoint_open_2d``).
+
+Density-weighted velocity (``velocity.density``)
+   With a prescribed density :math:`\rho`, the velocity form is the mass
+   flux :math:`F`, the flux of :math:`\rho u`, and the run advects by
+   :math:`X = F / \bar\rho`, with :math:`\bar\rho` the average of the
+   densities on the two cells beside each face. For the centered
+   reconstruction :math:`i_X \rho = F` exactly, so transporting
+   :math:`\rho` itself is the continuity equation with mass flux
+   :math:`F`. :math:`X` approximates :math:`u` at second order, which caps
+   every reconstruction at second order (``density_2d``,
+   :doc:`convergence`); on open grids the inflow data of :math:`F` and
+   :math:`\rho` give the exterior values of :math:`X`.
+
+   ``density_order: 4`` takes :math:`\bar\rho` as the fourth-order face
+   average of the four cells along the normal (one-sided next to an open
+   boundary, reading the exterior cells from the inflow data) and corrects
+   the quotient of face averages,
+   :math:`X = \big(F - \tfrac{1}{48} \sum_c \Delta_c \bar\rho\, \Delta_c (F / \bar\rho)\big) / \bar\rho`
+   with :math:`\Delta_c` the difference across the face along each
+   tangential axis, so that :math:`X` is the face average of :math:`u` to
+   fourth order. With ``velocity_order: 4`` WENO5 then reaches fourth order
+   (``density4_2d``). It needs a uniform grid.
+
+   ``density: {profile: advected}`` makes :math:`\rho` the advected form
+   itself, so the transport is nonlinear: :math:`L_{F / \bar\rho(\rho)} \rho`.
+   :math:`F` is still prescribed, as the flux of the exact density times
+   :math:`u`. The implicit stages use the derivative through
+   :math:`\bar\rho` (exact for ``centered``, Jacobian-free otherwise),
+   and with the second-order :math:`\bar\rho` the centered scheme
+   reproduces :math:`\dd F` exactly (``advected_density_2d``).
+
 The energy-conserving split form
 --------------------------------
 

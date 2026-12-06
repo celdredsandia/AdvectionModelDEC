@@ -1,0 +1,72 @@
+boundary-periodic__degree-0__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   4.279e-02      -
+         32x32  3.125e-02   1.071e-02   2.00
+         64x64  1.562e-02   2.677e-03   2.00
+       128x128  7.812e-03   6.691e-04   2.00
+boundary-periodic__degree-0__reconstruction-weno5  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.279e-03      -
+         32x32  3.125e-02   5.551e-05   4.53
+         64x64  1.562e-02   2.801e-06   4.31
+       128x128  7.812e-03   1.667e-07   4.07
+boundary-periodic__degree-1__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   6.006e-02      -
+         32x32  3.125e-02   1.512e-02   1.99
+         64x64  1.562e-02   3.783e-03   2.00
+       128x128  7.812e-03   9.462e-04   2.00
+boundary-periodic__degree-1__reconstruction-weno5  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   2.194e-03      -
+         32x32  3.125e-02   8.936e-05   4.62
+         64x64  1.562e-02   4.473e-06   4.32
+       128x128  7.812e-03   2.646e-07   4.08
+boundary-periodic__degree-2__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   4.220e-02      -
+         32x32  3.125e-02   1.067e-02   1.98
+         64x64  1.562e-02   2.674e-03   2.00
+       128x128  7.812e-03   6.690e-04   2.00
+boundary-periodic__degree-2__reconstruction-weno5  (l2 error against the exact solution; expected order 4: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.537e-03      -
+         32x32  3.125e-02   6.297e-05   4.61
+         64x64  1.562e-02   3.159e-06   4.32
+       128x128  7.812e-03   1.870e-07   4.08
+boundary-open__degree-0__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   4.306e-02      -
+         32x32  3.125e-02   1.066e-02   2.01
+         64x64  1.562e-02   2.655e-03   2.01
+       128x128  7.812e-03   6.628e-04   2.00
+boundary-open__degree-0__reconstruction-weno5  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   1.319e-03      -
+         32x32  3.125e-02   5.770e-05   4.51
+         64x64  1.562e-02   2.983e-06   4.27
+       128x128  7.812e-03   1.844e-07   4.02
+boundary-open__degree-1__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   5.951e-02      -
+         32x32  3.125e-02   1.479e-02   2.01
+         64x64  1.562e-02   3.672e-03   2.01
+       128x128  7.812e-03   9.143e-04   2.01
+boundary-open__degree-1__reconstruction-weno5  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   2.865e-03      -
+         32x32  3.125e-02   1.812e-04   3.98
+         64x64  1.562e-02   1.519e-05   3.58
+       128x128  7.812e-03   1.543e-06   3.30
+boundary-open__degree-2__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         16x16  6.250e-02   4.124e-02      -
+         32x32  3.125e-02   1.028e-02   2.00
+         64x64  1.562e-02   2.545e-03   2.01
+       128x128  7.812e-03   6.319e-04   2.01
+boundary-open__degree-2__reconstruction-weno5  (l2 error against the exact solution; expected order 3: ok)
+         cells          h       error  order
+         16x16  6.250e-02   2.350e-03      -
+         32x32  3.125e-02   1.681e-04   3.80
+         64x64  1.562e-02   1.476e-05   3.51
+       128x128  7.812e-03   1.526e-06   3.27

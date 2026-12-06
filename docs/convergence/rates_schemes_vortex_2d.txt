@@ -1,0 +1,144 @@
+fiber_term-gradient__upwind_switch-sign__reconstruction-upwind  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.008e-01      -
+         64x64  1.562e-02   7.413e-02   0.44
+       128x128  7.812e-03   4.806e-02   0.63
+       256x256  3.906e-03   2.834e-02   0.76
+fiber_term-gradient__upwind_switch-sign__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.050e-02      -
+         64x64  1.562e-02   1.995e-02   1.60
+       128x128  7.812e-03   5.279e-03   1.92
+       256x256  3.906e-03   1.334e-03   1.98
+fiber_term-gradient__upwind_switch-sign__reconstruction-weno3  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.160e-02      -
+         64x64  1.562e-02   2.154e-02   1.26
+       128x128  7.812e-03   7.422e-03   1.54
+       256x256  3.906e-03   2.054e-03   1.85
+fiber_term-gradient__upwind_switch-sign__reconstruction-weno5  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.273e-02      -
+         64x64  1.562e-02   3.684e-03   2.63
+       128x128  7.812e-03   6.889e-04   2.42
+       256x256  3.906e-03   1.652e-04   2.06
+fiber_term-gradient__upwind_switch-tanh__reconstruction-upwind  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.008e-01      -
+         64x64  1.562e-02   7.410e-02   0.44
+       128x128  7.812e-03   4.803e-02   0.63
+       256x256  3.906e-03   2.832e-02   0.76
+fiber_term-gradient__upwind_switch-tanh__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.050e-02      -
+         64x64  1.562e-02   1.995e-02   1.60
+       128x128  7.812e-03   5.279e-03   1.92
+       256x256  3.906e-03   1.334e-03   1.98
+fiber_term-gradient__upwind_switch-tanh__reconstruction-weno3  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.158e-02      -
+         64x64  1.562e-02   2.153e-02   1.26
+       128x128  7.812e-03   7.419e-03   1.54
+       256x256  3.906e-03   2.053e-03   1.85
+fiber_term-gradient__upwind_switch-tanh__reconstruction-weno5  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.272e-02      -
+         64x64  1.562e-02   3.683e-03   2.63
+       128x128  7.812e-03   6.889e-04   2.42
+       256x256  3.906e-03   1.652e-04   2.06
+fiber_term-gradient__upwind_switch-algebraic__reconstruction-upwind  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.005e-01      -
+         64x64  1.562e-02   7.385e-02   0.45
+       128x128  7.812e-03   4.785e-02   0.63
+       256x256  3.906e-03   2.820e-02   0.76
+fiber_term-gradient__upwind_switch-algebraic__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   6.050e-02      -
+         64x64  1.562e-02   1.995e-02   1.60
+       128x128  7.812e-03   5.279e-03   1.92
+       256x256  3.906e-03   1.334e-03   1.98
+fiber_term-gradient__upwind_switch-algebraic__reconstruction-weno3  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.141e-02      -
+         64x64  1.562e-02   2.146e-02   1.26
+       128x128  7.812e-03   7.394e-03   1.54
+       256x256  3.906e-03   2.044e-03   1.86
+fiber_term-gradient__upwind_switch-algebraic__reconstruction-weno5  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.264e-02      -
+         64x64  1.562e-02   3.675e-03   2.62
+       128x128  7.812e-03   6.886e-04   2.42
+       256x256  3.906e-03   1.652e-04   2.06
+fiber_term-adjoint__upwind_switch-sign__reconstruction-upwind  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.066e-01      -
+         64x64  1.562e-02   7.898e-02   0.43
+       128x128  7.812e-03   5.145e-02   0.62
+       256x256  3.906e-03   3.042e-02   0.76
+fiber_term-adjoint__upwind_switch-sign__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.943e-02      -
+         64x64  1.562e-02   2.080e-02   1.51
+       128x128  7.812e-03   5.676e-03   1.87
+       256x256  3.906e-03   1.447e-03   1.97
+fiber_term-adjoint__upwind_switch-sign__reconstruction-weno3  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.585e-02      -
+         64x64  1.562e-02   2.324e-02   1.26
+       128x128  7.812e-03   7.686e-03   1.60
+       256x256  3.906e-03   2.089e-03   1.88
+fiber_term-adjoint__upwind_switch-sign__reconstruction-weno5  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.716e-02      -
+         64x64  1.562e-02   5.194e-03   2.39
+       128x128  7.812e-03   9.805e-04   2.41
+       256x256  3.906e-03   2.258e-04   2.12
+fiber_term-adjoint__upwind_switch-tanh__reconstruction-upwind  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.065e-01      -
+         64x64  1.562e-02   7.893e-02   0.43
+       128x128  7.812e-03   5.141e-02   0.62
+       256x256  3.906e-03   3.039e-02   0.76
+fiber_term-adjoint__upwind_switch-tanh__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.943e-02      -
+         64x64  1.562e-02   2.080e-02   1.51
+       128x128  7.812e-03   5.676e-03   1.87
+       256x256  3.906e-03   1.447e-03   1.97
+fiber_term-adjoint__upwind_switch-tanh__reconstruction-weno3  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.583e-02      -
+         64x64  1.562e-02   2.323e-02   1.26
+       128x128  7.812e-03   7.682e-03   1.60
+       256x256  3.906e-03   2.088e-03   1.88
+fiber_term-adjoint__upwind_switch-tanh__reconstruction-weno5  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.713e-02      -
+         64x64  1.562e-02   5.191e-03   2.39
+       128x128  7.812e-03   9.804e-04   2.40
+       256x256  3.906e-03   2.258e-04   2.12
+fiber_term-adjoint__upwind_switch-algebraic__reconstruction-upwind  (l2 error against the exact solution; expected order 1: ok)
+         cells          h       error  order
+         32x32  3.125e-02   1.062e-01      -
+         64x64  1.562e-02   7.864e-02   0.43
+       128x128  7.812e-03   5.120e-02   0.62
+       256x256  3.906e-03   3.026e-02   0.76
+fiber_term-adjoint__upwind_switch-algebraic__reconstruction-centered  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.943e-02      -
+         64x64  1.562e-02   2.080e-02   1.51
+       128x128  7.812e-03   5.676e-03   1.87
+       256x256  3.906e-03   1.447e-03   1.97
+fiber_term-adjoint__upwind_switch-algebraic__reconstruction-weno3  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   5.565e-02      -
+         64x64  1.562e-02   2.315e-02   1.27
+       128x128  7.812e-03   7.655e-03   1.60
+       256x256  3.906e-03   2.079e-03   1.88
+fiber_term-adjoint__upwind_switch-algebraic__reconstruction-weno5  (l2 error against the exact solution; expected order 2: ok)
+         cells          h       error  order
+         32x32  3.125e-02   2.705e-02      -
+         64x64  1.562e-02   5.180e-03   2.38
+       128x128  7.812e-03   9.797e-04   2.40
+       256x256  3.906e-03   2.258e-04   2.12

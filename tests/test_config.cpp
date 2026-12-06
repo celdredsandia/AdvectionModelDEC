@@ -209,3 +209,80 @@ TEST(Config, OpenBoundaries)
     EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\nvelocity: {field: deformation}"),
                  ConfigError);
 }
+
+TEST(Config, SchemeOptions)
+{
+    const Config c = parse_config("mesh: {dim: 2, cells: 8}\nform: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+                                  "velocity: {field: vortex, representation: vector}\n"
+                                  "discretization: {upwind_switch: tanh, switch_width: 0.05, fiber_term: adjoint}");
+    EXPECT_EQ(c.discretization.upwind_switch, "tanh");
+    EXPECT_EQ(c.discretization.switch_width, 0.05);
+    EXPECT_EQ(c.discretization.fiber_term, "adjoint");
+    EXPECT_EQ(to_yaml(parse_config(to_yaml(c))), to_yaml(c));
+    const Config d = parse_config("mesh: {dim: 2, cells: 8, boundary: open}\n"
+                                  "velocity: {field: solid_body, density: {profile: sine, params: {offset: 2}}}");
+    EXPECT_EQ(d.velocity.density.profile, "sine");
+    EXPECT_EQ(to_yaml(parse_config(to_yaml(d))), to_yaml(d));
+    EXPECT_EQ(parse_config(minimal).velocity.density.profile, "none");
+    EXPECT_EQ(parse_config(minimal).discretization.upwind_switch, "sign");
+    EXPECT_EQ(parse_config(minimal).discretization.fiber_term, "gradient");
+
+    const std::string mesh = "mesh: {dim: 2, cells: 8}\n";
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {upwind_switch: tanh}"), ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {upwind_switch: smooth, switch_width: 1}"), ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {switch_width: -1}"), ConfigError);
+    // The adjoint fiber term: twisted covector-valued top-degree forms, vector velocities, periodic grids.
+    EXPECT_THROW((void)parse_config(mesh + "form: {degree: 1, bundle: cotangent}\nvelocity: {representation: vector}\n"
+                                           "discretization: {fiber_term: adjoint}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "form: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+                                           "discretization: {fiber_term: adjoint}"),
+                 ConfigError);
+    // On open grids: the form on the primal complex and second-order velocity interpolation.
+    const std::string open_adjoint = "mesh: {dim: 2, cells: 8, boundary: open}\n"
+                                     "form: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+                                     "velocity: {field: solid_body, representation: vector}\n";
+    EXPECT_NO_THROW((void)parse_config(open_adjoint + "discretization: {fiber_term: adjoint}"));
+    EXPECT_THROW((void)parse_config(open_adjoint + "discretization: {fiber_term: adjoint, velocity_order: 4}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: straight_on_primal}\n"
+                                    "form: {degree: 2, orientation: twisted, bundle: cotangent}\n"
+                                    "velocity: {field: solid_body, representation: vector}\n"
+                                    "discretization: {fiber_term: adjoint}"),
+                 ConfigError);
+    // Density weighting: flux velocities and the cartan form.
+    EXPECT_THROW((void)parse_config(mesh + "velocity: {representation: vector, density: {profile: sine}}"), ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "velocity: {density: {profile: ramp}}"), ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "velocity: {density: {profile: sine, params: {offset: 2}}}\n"
+                                           "discretization: {reconstruction: centered, lie_form: skew}"),
+                 ConfigError);
+    // The order of the face density.
+    const Config o4 = parse_config(mesh + "velocity: {density: {profile: sine, params: {offset: 2}}}\n"
+                                          "discretization: {density_order: 4}");
+    EXPECT_EQ(o4.discretization.density_order, 4);
+    EXPECT_EQ(to_yaml(parse_config(to_yaml(o4))), to_yaml(o4));
+    EXPECT_EQ(parse_config(minimal).discretization.density_order, 2);
+    EXPECT_THROW((void)parse_config(mesh + "discretization: {density_order: 3}"), ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: straight_on_primal}\n"
+                                    "velocity: {field: solid_body, density: {profile: sine, params: {offset: 2}}}\n"
+                                    "discretization: {density_order: 4}"),
+                 ConfigError);
+    // The advected density: a scalar twisted top-degree form, no parameters, a flow map known at all times.
+    const std::string adv = "form: {degree: 2, orientation: twisted}\nvelocity: {density: {profile: advected}}\n";
+    const Config a = parse_config(mesh + adv);
+    EXPECT_EQ(a.velocity.density.profile, "advected");
+    EXPECT_EQ(to_yaml(parse_config(to_yaml(a))), to_yaml(a));
+    EXPECT_NO_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open}\n" + adv));
+    EXPECT_THROW((void)parse_config(mesh + "velocity: {density: {profile: advected}}"), ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "form: {degree: 2, orientation: straight}\n"
+                                           "velocity: {density: {profile: advected}}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "form: {degree: 2, orientation: twisted}\n"
+                                           "velocity: {density: {profile: advected, params: {offset: 2}}}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config(mesh + "form: {degree: 2, orientation: twisted}\n"
+                                           "velocity: {field: deformation, density: {profile: advected}}"),
+                 ConfigError);
+    EXPECT_THROW((void)parse_config("mesh: {dim: 2, cells: 8, boundary: open, mapping: straight_on_primal}\n" + adv),
+                 ConfigError);
+}

@@ -39,12 +39,25 @@ struct Problem {
     std::vector<Real> spacing;                                ///< Cell size per axis.
     std::unique_ptr<VelocityField> velocity;                  ///< The analytic velocity.
     std::unique_ptr<InitialCondition> initial;                ///< The initial condition and exact solution.
+    std::unique_ptr<Profile> density;                         ///< The prescribed density of `velocity.density`, or null.
+    declib::SpacePtr density_space;                           ///< Twisted n-forms, for the density; null without one.
 
     /// @brief The de Rham map of the components @p omega into space.
     [[nodiscard]] declib::Form project(const declib::FormFunction& omega) const;
 
-    /// @brief The velocity form at time @p t, with its values outside an open grid.
+    /// @brief The velocity form at time @p t, with its values outside an open grid. With a density it is the
+    ///        mass flux, the de Rham map of \f$\rho u\f$.
     [[nodiscard]] declib::Form velocity_form(Real t) const;
+
+    /// @brief The density \f$\rho\f$ as a twisted n-form, with its values outside an open grid (needs a density).
+    [[nodiscard]] declib::Form density_form() const;
+
+    /// @brief True if the density of `velocity.density` is the advected form itself.
+    [[nodiscard]] bool advected_density() const { return config.velocity.density.profile == "advected"; }
+
+    /// @brief True if the velocity form does not change with time (with an advected density the mass flux
+    ///        follows the exact density).
+    [[nodiscard]] bool velocity_steady() const { return velocity->steady() && !advected_density(); }
 
     /// @brief True if some axis is open (the form enters with inflow data).
     [[nodiscard]] bool open() const { return config.mesh.open(); }
@@ -75,6 +88,12 @@ struct Problem {
  * grids (0-forms) adds the summation-by-parts boundary terms with the inflow
  * data taken as `inflow.skew` says: a SAT penalty, or strongly, by setting
  * the inflow vertices to the data in constrain().
+ *
+ * Options of the cartan form: `discretization.fiber_term: adjoint` builds
+ * the fiber term of covector-valued volume forms as the adjoint of the
+ * transport term (declib::LieFiber::Adjoint), and `velocity.density` makes X
+ * the mass flux \f$F\f$ of \f$\rho u\f$ and advects by \f$F / \bar\rho\f$
+ * (declib::LieOptions::density).
  *
  * On open grids the form enters with the inflow data of `inflow.data`, set
  * as the exterior values of a copy of \f$\alpha\f$ at the time of each
@@ -115,6 +134,7 @@ private:
     const Problem& problem_;
     declib::Form X_;
     Real t_X_;
+    std::optional<declib::Form> rho_; // the density of velocity.density, held by L_
     declib::Form w_, wj_;  // copies of the argument with inflow data, for evaluate() and jacobian()
     Real t_w_ = -1, t_wj_ = -1;
     std::shared_ptr<const declib::LieDerivative> L_;     // cartan

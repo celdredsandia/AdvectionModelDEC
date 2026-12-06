@@ -1,0 +1,28 @@
+# Fourth-order face densities (discretization.density_order: 4) with fourth-order velocity
+# interpolation: F / rho_bar approximates u at fourth order, so WENO5 is no longer capped at
+# second order as in density_2d. Twisted 0-, 1- and 2-forms, hosted on the primal complex as the
+# density must be on an open box, on a periodic and an open box. On the open box WENO5 has only its
+# third-order substencil at the last outflow face, so 1- and 2-forms tend to third order there with
+# or without a density (as in inflow_2d).
+#
+#   advect-runs converge configs/convergence/density4_2d.yaml -o runs/density4_2d -j 4 \
+#     --advect build/advect
+name: density4_2d
+base:
+  mesh: {dim: 2, mapping: twisted_on_primal}
+  form: {orientation: twisted}
+  velocity: {field: constant, params: {velocity: [1, 0.5]}, density: {profile: sine, params: {offset: 2}}}
+  initial_condition: {profile: sine}
+  discretization: {reconstruction: weno5, velocity_order: 4, density_order: 4}
+  time: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+  output: {diagnostics_every: 1000}
+sweep:
+  mesh.boundary: [periodic, open]
+  form.degree: [0, 1, 2]
+  discretization.reconstruction: [centered, weno5]
+convergence:
+  cells: [16, 32, 64, 128]
+  expected:
+    discretization.reconstruction: {centered: 2}
+    mesh.boundary: {periodic: 4, open: 3}
+  tolerance: 0.3

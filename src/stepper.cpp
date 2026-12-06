@@ -6,6 +6,7 @@
 
 #include <declib/forms/form_space.hpp>
 #include <declib/operators/nonlinear_operator.hpp>
+#include <declib/solvers/nonlinear_solver.hpp>
 #include <petscsnes.h>
 #include <petscvec.h>
 
@@ -71,7 +72,7 @@ void ShuOsherRK::step(RightHandSide& F, declib::Form& u, Real t, Real dt)
 namespace {
 
 // y = F(x, t) at the current stage time, as a DecLib NonlinearOperator, so that
-// NonlinearOperator::attach() can install the stage residual Y - h F(Y, t) - rhs.
+// a declib::NonlinearProblem holds the stage residual Y - h F(Y, t) - rhs.
 class StageOperator final : public declib::NonlinearOperator {
 public:
     explicit StageOperator(declib::SpacePtr space) : space_(std::move(space)) {}
@@ -102,15 +103,10 @@ void check(PetscErrorCode ierr, const char* what)
 } // namespace
 
 struct DiagonallyImplicitRK::Solver {
-    SNES snes = nullptr;
     std::shared_ptr<StageOperator> op;
-    std::shared_ptr<declib::SnesResidual> residual;
+    declib::NonlinearProblemPtr problem;
+    std::unique_ptr<declib::NonlinearSolver> solver;
     Real assembled_h = -1; // h of the matrix, when the Jacobian is constant
-
-    ~Solver()
-    {
-        if (snes) SNESDestroy(&snes);
-    }
 };
 
 DiagonallyImplicitRK::DiagonallyImplicitRK(std::string name, int order, std::vector<std::vector<Real>> a,
@@ -134,20 +130,32 @@ void DiagonallyImplicitRK::solve(RightHandSide& F, declib::Form& Y, const declib
         solver_ = std::make_unique<Solver>();
         Solver& s = *solver_;
         MPI_Comm comm = PetscObjectComm(reinterpret_cast<PetscObject>(Y.global_vec()));
-        check(SNESCreate(comm, &s.snes), "SNESCreate");
-        check(SNESSetOptionsPrefix(s.snes, "time_"), "SNESSetOptionsPrefix");
-        if (F.linear())
-            check(SNESSetType(s.snes, SNESKSPONLY), "SNESSetType");
-        else {
-            // Jacobian-free Newton–Krylov, preconditioned with the assembled linearization,
-            // unless -time_snes_mf_operator 0.
-            PetscBool mf = PETSC_TRUE;
-            check(PetscOptionsGetBool(nullptr, "time_", "-snes_mf_operator", &mf, nullptr), "PetscOptionsGetBool");
-            if (mf) check(SNESSetUseMatrixFree(s.snes, PETSC_TRUE, PETSC_FALSE), "SNESSetUseMatrixFree");
-        }
-        check(SNESSetTolerances(s.snes, 1e-12, 1e-10, 0, 100, PETSC_UNLIMITED), "SNESSetTolerances");
+        s.op = std::make_shared<StageOperator>(Y.space_ptr());
+        s.op->set(F, t);
+        s.problem = declib::NonlinearProblem::create(std::static_pointer_cast<const declib::NonlinearOperator>(s.op),
+                                                     rhs);
+        s.problem->set_coefficients(1, -h);
+        // Linear right-hand sides take one Krylov solve with the assembled Jacobian. Otherwise
+        // Jacobian-free Newton–Krylov, preconditioned with the assembled linearization, unless
+        // -time_snes_mf_operator 0 (Newton, or Picard for WENO, with the assembled linearization).
+        PetscBool mf = PETSC_TRUE;
+        check(PetscOptionsGetBool(nullptr, "time_", "-snes_mf_operator", &mf, nullptr), "PetscOptionsGetBool");
+        s.problem->set_jacobian(F.linear() || !mf ? declib::JacobianMode::Approximate
+                                                  : declib::JacobianMode::FiniteDifference);
+        declib::NonlinearSolverOptions o;
+        o.prefix = "time_";
+        o.atol = 1e-12;
+        o.rtol = 1e-10;
+        o.stol = 0;
+        o.max_it = 100;
+        o.throw_on_divergence = false;
+        o.essential_conditions = false; // the right-hand side constrains the form itself
+        s.solver = std::make_unique<declib::NonlinearSolver>(comm, o);
+        s.solver->set_problem(s.problem);
+        SNES snes = s.solver->snes();
+        if (F.linear()) check(SNESSetType(snes, SNESKSPONLY), "SNESSetType");
         KSP ksp;
-        check(SNESGetKSP(s.snes, &ksp), "SNESGetKSP");
+        check(SNESGetKSP(snes, &ksp), "SNESGetKSP");
         check(KSPSetType(ksp, KSPGMRES), "KSPSetType");
         check(KSPSetTolerances(ksp, 1e-12, 1e-14, PETSC_CURRENT, 1000), "KSPSetTolerances");
         PC pc;
@@ -155,37 +163,31 @@ void DiagonallyImplicitRK::solve(RightHandSide& F, declib::Form& Y, const declib
         int size = 1;
         MPI_Comm_size(comm, &size);
         check(PCSetType(pc, size == 1 ? PCILU : PCBJACOBI), "PCSetType");
-        s.op = std::make_shared<StageOperator>(Y.space_ptr());
-        s.op->set(F, t);
-        s.residual = s.op->attach(s.snes);
-        check(SNESSetFromOptions(s.snes), "SNESSetFromOptions");
+        // The options database still overrides these defaults.
+        check(SNESSetFromOptions(snes), "SNESSetFromOptions");
     }
     Solver& s = *solver_;
     // The stage equation Y - h F(Y, t) = rhs.
     s.op->set(F, t);
-    s.residual->set_coefficients(1, -h);
-    s.residual->set_rhs(rhs);
+    s.problem->set_coefficients(1, -h);
+    check(VecCopy(rhs.global_vec(), s.problem->rhs().global_vec()), "VecCopy");
+    SNES snes = s.solver->snes();
     // A constant Jacobian is assembled once per value of h.
     if (F.linear() && F.autonomous() && h != s.assembled_h) {
-        check(SNESSetLagJacobian(s.snes, -2), "SNESSetLagJacobian");
+        check(SNESSetLagJacobian(snes, -2), "SNESSetLagJacobian");
         s.assembled_h = h;
     }
-    check(SNESSolve(s.snes, nullptr, Y.global_vec()), "SNESSolve");
-    SNESConvergedReason reason;
-    check(SNESGetConvergedReason(s.snes, &reason), "SNESGetConvergedReason");
+    const declib::NonlinearSolveResult res = s.solver->solve(Y);
     KSP ksp;
-    check(SNESGetKSP(s.snes, &ksp), "SNESGetKSP");
+    check(SNESGetKSP(snes, &ksp), "SNESGetKSP");
     KSPConvergedReason kreason;
     check(KSPGetConvergedReason(ksp, &kreason), "KSPGetConvergedReason");
-    if (reason < 0 || kreason < 0)
+    if (!res.converged || kreason < 0)
         throw std::runtime_error(name_ + ": the stage solve did not converge (SNES reason " +
-                                 std::to_string(static_cast<int>(reason)) + ", KSP reason " +
+                                 std::to_string(res.reason) + ", KSP reason " +
                                  std::to_string(static_cast<int>(kreason)) + "); see -time_snes_monitor");
-    PetscInt its = 0, lits = 0;
-    check(SNESGetIterationNumber(s.snes, &its), "SNESGetIterationNumber");
-    check(SNESGetLinearSolveIterations(s.snes, &lits), "SNESGetLinearSolveIterations");
-    nonlinear_its_ += its;
-    linear_its_ += lits;
+    nonlinear_its_ += res.iterations;
+    linear_its_ += res.linear_iterations;
 }
 
 void DiagonallyImplicitRK::step(RightHandSide& F, declib::Form& u, Real t, Real dt)

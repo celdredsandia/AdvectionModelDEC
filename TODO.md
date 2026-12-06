@@ -361,6 +361,50 @@ Left:
   closure in DecLib (a boundary-modified energy norm, or boundary-adapted
   centred stencils).
 
+## Milestone 8: Scheme options
+
+Requested by Chris (2026-12-05): three options of DecLib's advection
+schemes (DecLib#41), exposed in the config.
+
+- [x] **Smooth upwind switch.** `discretization.upwind_switch: sign | tanh |
+  algebraic` with `discretization.switch_width` (the velocity scale δ):
+  upwind and WENO blend the reconstructions from both sides with a smooth
+  step θ(u) instead of picking a side by the sign of u. The order is kept
+  (1D translation, WENO5: 4.97 for every switch).
+- [x] **Adjoint fiber term.** `discretization.fiber_term: gradient |
+  adjoint`: for covector-valued twisted top-degree forms with straight
+  fibers and `velocity.representation: vector`, the fiber term is the
+  adjoint of the transport term, so L_u does no work on u for every
+  reconstruction. Periodic grids only. `schemes_vortex_2d.yaml` sweeps both
+  fiber terms and the three switches in a vortex.
+- [x] **Density-weighted velocity.** `velocity.density: {profile, params}`:
+  the velocity form becomes the flux F of ρu and the run advects by
+  F / ρ̄, with ρ̄ the centered face average of ρ (the density is a
+  prescribed profile, the recommended answer while Chris's choice is open).
+  Second order on periodic and open boxes (`density_2d.yaml`); the
+  second-order ρ̄ caps every reconstruction at two.
+
+Follow-ups (Chris, 2026-12-05; DecLib#44): Chris chose both densities,
+prescribed first, and asked for a fourth-order face density and the
+adjoint fiber term on open grids.
+
+- [x] **Adjoint fiber term on open grids.** The exterior values of u and
+  m enter both the transport term and its adjoint, so with zero data L_u
+  does no work on u. Needs the form on the primal complex and
+  `velocity_order: 2` (`adjoint_open_2d.yaml`).
+- [x] **Fourth-order face density.** `discretization.density_order: 2 | 4`:
+  ρ̄ from the four cells along the normal and F / ρ̄ corrected to the face
+  average of u at fourth order. With `velocity_order: 4` WENO5 reaches
+  fourth order on a periodic box and on an open box for 0-forms; 1- and
+  2-forms on the open box are third order at the outflow, with or without
+  a density (`density4_2d.yaml`).
+- [x] **Advected density.** `velocity.density: {profile: advected}`: ρ is
+  the advected twisted top-degree form itself, transported by
+  F / ρ̄(ρ), with F built from the exact density. Nonlinear, so implicit
+  stages use Newton (`advected_density_2d.yaml`).
+- [x] The stepper moved to DecLib's `NonlinearProblem`/`NonlinearSolver`
+  (DecLib main removed `SnesResidual`).
+
 ## Dependencies on DecLib
 
 Things this project needs from DecLib are raised there rather than worked
@@ -372,7 +416,9 @@ by `NonlinearOperator::attach()` (DecLib#22), and the Lie derivative of
 bundle-valued forms (DecLib#31), inflow data on non-periodic grids
 (exterior values, DecLib#33), and `VelocityGradient` and dual-hosted forms
 on them (DecLib#37), and the skew form with SAT and strong inflow on open
-grids for 0-forms (`SkewLieDerivative`, DecLib#39). Open:
+grids for 0-forms (`SkewLieDerivative`, DecLib#39), and smooth upwind
+switches, the adjoint fiber term and density-weighted velocities
+(DecLib#41). Open:
 
 - A fourth-order WENO5 closure at outflow faces (Milestone 6).
 - A skew-form closure on open grids for k-forms, k ≥ 1 (Milestone 7).
