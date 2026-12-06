@@ -272,3 +272,34 @@ TEST(Time, ImplicitWenoConvergesOnNonsmoothData)
     EXPECT_GT(picard.nonlinear_iterations, jfnk.nonlinear_iterations);
     EXPECT_NEAR(jfnk.last.mass.value(), jfnk.first.mass.value(), 1e-10 * std::abs(jfnk.first.mass.value()));
 }
+
+TEST(Time, AdvectedDensityUsesNewtonWithTheExactJacobian)
+{
+    // An advected density with the centered scheme has an exact Jacobian, so the
+    // implicit stages run Newton's method with the assembled Jacobian; upwind has
+    // only an approximate one and runs Jacobian-free Newton-Krylov. Both take a
+    // few iterations per stage and conserve mass. The fourth-order face density
+    // keeps the centered stage nonlinear (with the second-order one, centered
+    // gives dF whatever the density, and Newton converges in one iteration).
+    for (const char* recon : {"centered", "upwind"}) {
+        Config c = config(2, 16, recon);
+        c.form.degree = 2;
+        c.form.orientation = "twisted";
+        c.initial_condition.params = {{"offset", {2}}};
+        c.velocity.density.profile = "advected";
+        c.discretization.density_order = 4;
+        c.time.method = "implicit_midpoint";
+        c.time.cfl = 2;
+        c.time.final_time = 0.25;
+        const Problem p = make_problem(c, PETSC_COMM_WORLD);
+        const AdvectionRHS F(p);
+        EXPECT_EQ(F.has_exact_jacobian(), std::string(recon) == "centered") << recon;
+        const RunResult r = run(c, PETSC_COMM_WORLD, false);
+        const double per_stage = double(r.nonlinear_iterations) / double(r.steps);
+        PetscPrintf(PETSC_COMM_WORLD, "  advected density %-8s implicit midpoint: %.2f Newton iterations per stage\n",
+                    recon, per_stage);
+        EXPECT_GT(r.nonlinear_iterations, 0) << recon;
+        EXPECT_LE(per_stage, 5.0) << recon;
+        EXPECT_NEAR(r.last.mass.value(), r.first.mass.value(), 1e-8 * std::abs(r.first.mass.value())) << recon;
+    }
+}
