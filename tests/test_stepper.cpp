@@ -50,7 +50,7 @@ declib::SpacePtr space()
     declib::stag::Topology<1>::Options o;
     o.cells = {8};
     auto topo = declib::stag::Topology<1>::create(PETSC_COMM_WORLD, o);
-    auto geom = declib::stag::UniformGeometry<1>::create(topo);
+    auto geom = declib::stag::RectilinearGeometry<1>::create(topo);
     auto M = declib::DiscreteManifold::create(topo, geom); // spaces keep their manifold alive
     return M->space(0, declib::Orientation::Straight);
 }
