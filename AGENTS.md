@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guidance for coding agents working on AdvectionModelDEC. Read `README.md`
-for what the project does and `TODO.md` for the plan and what remains.
+for what the project does and `plans/TODO.md` for the plan and what remains.
 
 ## Project at a glance
 
@@ -16,9 +16,11 @@ for what the project does and `TODO.md` for the plan and what remains.
   pyvista for 3D). Python talks to the solver only through config files and
   output files. Do not add Python bindings to the solver, and do not
   move numerics into Python.
-- `TODO.md` holds the plan, grouped into milestones, with what marks each
+- `plans/TODO.md` holds the plan, grouped into milestones, with what marks each
   item done. Read it before starting work, and update it in the same pull
-  request when you finish, start or discover an item.
+  request when you finish, start or discover an item. Any other planning
+  document (design notes, milestone plans) also goes in `plans/`, never in
+  `docs/`: the Sphinx site builds only `docs/`, so `plans/` stays out of it.
 
 ## Layout
 
@@ -33,6 +35,7 @@ for what the project does and `TODO.md` for the plan and what remains.
 | `configs/sweeps/` | Example sweep files, generated and run by the pytest suite |
 | `configs/convergence/` | Convergence studies (every reconstruction, degree, orientation, dimension) |
 | `docs/` | Sphinx + Doxygen documentation (as in DecLib): user guide, configuration reference, C++ API; `docs/convergence/` holds study tables and plots |
+| `plans/` | Planning documents (`TODO.md` and any design or milestone plans); not part of the docs site |
 | `.github/workflows/ci.yml` | CI: PETSc cache, DecLib install, build, CTest, pytest |
 | `.github/workflows/docs.yml` | Docs: strict Sphinx build on every PR, GitHub Pages from `main` |
 
@@ -172,7 +175,7 @@ ADVECTIONDEC_ADVECT=build/advect ADVECTIONDEC_EXAMPLE_RUNS=build/tests/runs pyth
 - Python: type hints, NumPy-style docstrings, no global state. The workflow
   package must import and run without DecLib, since it only touches files.
 - Describe what the code does now in the README, docs and comments. Plans
-  and remaining work belong in `TODO.md`. A change to what users configure
+  and remaining work belong in `plans/TODO.md`. A change to what users configure
   or see updates its page under `docs/user-guide/` (a new config key also
   goes in `docs/user-guide/configuration.rst`) in the same pull request.
 - Every declaration in `include/` gets a Doxygen comment; the docs build
