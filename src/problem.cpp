@@ -54,12 +54,12 @@ void build_grid(Problem& p, MPI_Comm comm)
     const bool dual_hosted = (p.config.form.orientation == "twisted") != (m.mapping == "twisted_on_primal");
     if (m.open() && dual_hosted) to.stencil_width = std::max(to.stencil_width, 3);
     auto topo = declib::stag::Topology<Dim>::create(comm, to);
-    typename declib::stag::UniformGeometry<Dim>::Options go;
+    typename declib::stag::RectilinearGeometry<Dim>::Options go;
     for (int a = 0; a < Dim; ++a) {
         go.lengths[a] = m.lengths[a];
         go.origin[a] = m.origin[a];
     }
-    auto geom = declib::stag::UniformGeometry<Dim>::create(topo, go);
+    auto geom = declib::stag::RectilinearGeometry<Dim>::create(topo, go);
     const auto mapping = m.mapping == "twisted_on_primal" ? declib::GridMapping::twisted_on_primal()
                                                           : declib::GridMapping::straight_on_primal();
     p.manifold = declib::DiscreteManifold::create(topo, geom, mapping);
