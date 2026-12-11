@@ -96,7 +96,7 @@ DecLib's is: `pip install -r docs/requirements.txt`, then
 `make -C docs html` (needs `doxygen`). CI publishes it to GitHub Pages
 from `main`.
 
-[`TODO.md`](TODO.md) records the milestones and what remains.
+[`plans/TODO.md`](plans/TODO.md) records the milestones and what remains.
 
 ### Bundle-valued forms
 
@@ -376,5 +376,5 @@ a `Study` has `h`, `dt`, `errors[norm]`, `orders(norm)`) and
 | `configs/convergence/` | Convergence studies: every reconstruction, degree and orientation in 1D, 2D, 3D |
 | `python/` | `advectiondec_tools` and its tests |
 | `docs/` | Sphinx documentation; `docs/convergence/` holds the study tables and plots |
-| `TODO.md` | The plan and what remains |
+| `plans/` | Planning documents: `plans/TODO.md` holds the milestones and what remains. Not part of the docs site |
 | `AGENTS.md` | Guidance for coding agents |

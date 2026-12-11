@@ -8,11 +8,11 @@ Workflow
   builds DecLib's ``main``, installs it, builds this project and runs CTest
   and the ``advect-runs`` tests; a docs job builds this documentation with
   warnings as errors.
-* ``TODO.md`` holds the plan, grouped into milestones, with what marks each
+* ``plans/TODO.md`` holds the plan, grouped into milestones, with what marks each
   item done. Read it before starting, and update it in the same pull
   request that finishes, starts or discovers an item.
 * Describe what the code does now in the README, these docs and the
-  comments; plans and remaining work belong in ``TODO.md``.
+  comments; plans and remaining work belong in ``plans/TODO.md``.
 * Before pushing, the C++ tests and the ``advect-runs`` tests must both
   pass (see :doc:`testing`).
 

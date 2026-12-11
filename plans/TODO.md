@@ -7,7 +7,7 @@ Plan for AdvectionModelDEC: a solver for the advection equation
 for straight and twisted k-forms α (k = 0..n, n = 1, 2, 3), built on [DecLib++](https://github.com/celdredsandia/DecLib).
 The solver is a C++ package on DecLib's C++ API; the workflow around it
 (configs, sweeps, batch runs, convergence studies, plotting) is Python.
-`README.md` lists what works now; this file lists what remains.
+The top-level `README.md` lists what works now; this file lists what remains.
 Work is grouped into seven milestones, in the order they
 are expected to happen. Each item says how to know it is done. Update this
 file in the same pull request that finishes, starts or discovers an item.

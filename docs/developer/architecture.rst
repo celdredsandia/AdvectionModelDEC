@@ -38,8 +38,8 @@ Layout
      - ``advect-runs`` and its tests
    * - ``docs/``
      - This documentation; ``docs/convergence/`` holds the study tables and plots
-   * - ``TODO.md``
-     - The plan, by milestone, and what remains
+   * - ``plans/``
+     - Planning documents; ``plans/TODO.md`` holds the plan, by milestone, and what remains. Not built into this site
    * - ``AGENTS.md``
      - Guidance for coding agents
 
