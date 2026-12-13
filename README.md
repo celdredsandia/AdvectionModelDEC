@@ -1,5 +1,25 @@
 # AdvectionModelDEC
 
+> **This repository is archived.** The solver moved into
+> [GEMINA-DEC](https://github.com/celdredsandia/GEMINA-DEC) as its
+> `prescribed-advection` model, which shares GEMINA-DEC's time integrators,
+> run tools and verification report with its other models. GEMINA-DEC ports
+> or covers every test here and runs the 15 convergence studies with the
+> orders asserted here as minimum orders; the move is described in its
+> [plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/advection-and-hodge-laplacian-models.md). New work and
+> open items go to GEMINA-DEC's [`TODO.md`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/TODO.md).
+>
+> | Here | In GEMINA-DEC |
+> |---|---|
+> | `advect` with a YAML config | `gemina-run` with `model.type: prescribed-advection`: [models page](https://github.com/celdredsandia/GEMINA-DEC/blob/main/docs/user-guide/models.md), examples in [`configs/tracer-advection/`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/configs/tracer-advection) |
+> | equation, bundles, discretization, open boundaries | [`docs/theory/advection.md`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/docs/theory/advection.md) |
+> | time stepping (SSP Runge–Kutta, implicit midpoint, Crank–Nicolson, SDIRK) | [`docs/user-guide/time-integration.md`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/docs/user-guide/time-integration.md) |
+> | configuration, output (`run.h5`) | [`configuration.md`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/docs/user-guide/configuration.md), [`output.md`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/docs/user-guide/output.md) (`statistics.h5`, `fields.h5`) |
+> | `advectiondec_tools` (sweeps, batches, summaries) | `gemina_workflows`: [`workflows.md`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/docs/user-guide/workflows.md) |
+> | `configs/convergence/`, `docs/convergence/` | [`workflows/verification/advection-*.yaml`](https://github.com/celdredsandia/GEMINA-DEC/blob/main/workflows/verification) in the [verification report](https://github.com/celdredsandia/GEMINA-DEC/blob/main/docs/verification/index.md) |
+>
+> The rest of this README describes the code as it was when it moved.
+
 Solves the advection equation
 
     ∂α/∂t + L_X α = 0
